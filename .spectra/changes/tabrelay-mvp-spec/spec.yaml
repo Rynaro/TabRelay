@@ -1,0 +1,86 @@
+metadata:
+  change_id: tabrelay-mvp-spec
+  product: TabRelay
+  kind: spec
+  tier: full
+  status: proposed
+  maker: vivi
+  checker: vigil
+  platform: firefox-webextension-mv3-event-page
+  confidence: 0.82
+  confidence_band: VALIDATE
+  spec_ref: .spectra/changes/tabrelay-mvp-spec/spec.md
+
+framing_verdict:
+  endorsed: true
+  refinements:
+    - id: R-a
+      change: promote via windows.create({tabId, type:"popup"}) not a normal window
+      rationale: lone popup strips chrome -> more distinct in picker + more private
+      pending: A1
+    - id: R-b
+      change: feature B remembers "last staged shape" not "last successful source"
+      rationale: sharingState confirms active capture, not which picker entry was chosen
+      pending: A4
+
+stories:
+  - id: A
+    name: Fast Share Launcher
+    user_story: "As a meeting-heavy Firefox user, I want one-click/one-key share entry that promotes my current tab to a clean window so that I can share just this tab without juggling windows."
+    timebox: <=3d
+    agent_hint: Builder (speed-class)
+    context_files: [manifest.json, background/, popup/]
+    acceptance: [AC-A1, AC-A2, AC-A3]
+    risk_tags: [P0]
+  - id: B
+    name: Share Picker QoL (staging)
+    user_story: "As a repeat presenter, I want the extension to pre-stage my last share shape per meeting origin so that repeat-share is trigger + one picker click."
+    timebox: <=2d
+    agent_hint: Builder (speed-class)
+    context_files: [background/, storage module, popup/]
+    acceptance: [AC-B1, AC-B2, AC-B3]
+    risk_tags: [P1]
+  - id: C
+    name: Presenter Continuity (zero-injection HUD)
+    user_story: "As a presenter, I want a badge + popup HUD driven by sharingState so that I keep the meeting reachable and can return/restore/stop without abandoning the meeting view."
+    timebox: <=3d
+    agent_hint: Builder (speed-class)
+    context_files: [background/, popup/]
+    acceptance: [AC-C1, AC-C2, AC-C3, AC-C4]
+    risk_tags: [P0]
+
+permissions:
+  required: [activeTab, storage, scripting]
+  required_rationale:
+    scripting: "Q2: activeTab does not survive tab adoption into the promoted window, so the one-shot title-prefix inject must run via scripting.executeScript before windows.create, scoped by activeTab — no host_permissions."
+  recommended_droppable: [tabs]
+  manifest_keys: [commands, action]
+  excluded: [host_permissions, nativeMessaging, webRequest]
+  network: none
+  data_residency: on-device-only
+
+amendments:
+  - date: "2026-07-03"
+    amended_by: vivi (maker)
+    reason: "reconcile artifacts with accepted deviation CF-1: 'scripting' moved from excluded to required, forced by verified Q2 (activeTab does not survive tab-adoption into the promoted window)."
+
+validation_gates:
+  - manifest has zero host_permissions and zero network permissions
+  - HUD badge matches sharingState across start/stop with no false positives/negatives
+  - promotion is fully reversible (tab restored to original window+index, no orphan window)
+  - works on meet.google.com, *.zoom.us, teams.microsoft.com with no per-site code
+
+load_bearing_assumptions:
+  - id: A1
+    claim: windows.create({tabId, type:"popup"}) promotes an existing tab into a chrome-stripped window
+  - id: A2
+    claim: activeTab covers the one-shot document.title prefix on the promoted tab
+  - id: A3
+    claim: sharingState is readable via tabs.query without the tabs permission
+  - id: A4
+    claim: sharingState does NOT reveal which native-picker entry was chosen
+
+phase_2:
+  - getDisplayMedia wrapping (per-origin opt-in) for true in-extension Stop
+  - Google Slides presenter control
+  - window-position presets / named per-meeting profiles / optional sidebar HUD

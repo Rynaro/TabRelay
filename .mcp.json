@@ -1,0 +1,87 @@
+{
+  "mcpServers": {
+    "crystalium": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "--name",
+        "crystalium-tabrelay",
+        "--label",
+        "eidolons.project=tabrelay",
+        "-v",
+        "${HOME}/.crystalium/tabrelay:/root/.crystalium/tabrelay",
+        "-e",
+        "CRYSTALIUM_DATA_DIR=/root/.crystalium/tabrelay",
+        "-e",
+        "CRYSTALIUM_CALLER_TIER=T1",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "ghcr.io/rynaro/crystalium@sha256:66e17627164dbcec76b6daac7d28caafdd2ec0e6108974a9b3cff5e19e212e8f",
+        "python",
+        "-m",
+        "crystalium",
+        "serve"
+      ]
+    },
+    "junction": {
+      "command": "${HOME}/.eidolons/cache/junction@0.4.0/junction",
+      "args": [
+        "mcp",
+        "serve"
+      ]
+    },
+    "atlas-aci": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "--read-only",
+        "--name",
+        "atlas-aci-tabrelay",
+        "--label",
+        "eidolons.project=tabrelay",
+        "-v",
+        "${PWD}:/repo:ro",
+        "-v",
+        "${PWD}/.atlas/memex:/memex",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "ghcr.io/rynaro/atlas-aci@sha256:86f82c454d21378ba99ce7ef92494c34ad533e82bc76e6ea7affa4a8056326b3",
+        "serve",
+        "--repo",
+        "/repo",
+        "--memex-root",
+        "/memex"
+      ]
+    },
+    "tonberry": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "--name",
+        "tonberry-tabrelay",
+        "--label",
+        "eidolons.project=tabrelay",
+        "-v",
+        "${PWD}:/workspace",
+        "-w",
+        "/workspace",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "ghcr.io/rynaro/tonberry@sha256:f78d1dc94cb5f4d05d607e86a1e83fc32daff1c73b3b2336e38ef504243e1bdf",
+        "serve"
+      ]
+    }
+  }
+}

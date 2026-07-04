@@ -1,0 +1,16 @@
+{
+  "name": "tabrelay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Firefox MV3 WebExtension: Fast Share Launcher (tab-to-window promotion), per-origin share-shape memory, and a zero-injection presenter continuity HUD.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/**/*.test.js",
+    "lint": "web-ext lint --source-dir extension",
+    "start": "web-ext run --source-dir extension",
+    "build": "web-ext build --source-dir extension --artifacts-dir web-ext-artifacts --overwrite-dest"
+  },
+  "devDependencies": {
+    "web-ext": "^8.10.0"
+  }
+}

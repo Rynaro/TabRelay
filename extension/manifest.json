@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "TabRelay",
+  "version": "0.1.0",
+  "description": "Fast, local-only Firefox screen-share staging: promote the current tab into its own window, remember your last staged share per site, and keep the meeting reachable with a zero-injection presenter HUD.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tabrelay@rynaro.dev",
+      "strict_min_version": "112.0"
+    }
+  },
+  "permissions": ["activeTab", "storage", "scripting"],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon-16.svg",
+      "32": "icons/icon-32.svg",
+      "48": "icons/icon-48.svg",
+      "128": "icons/icon-128.svg"
+    },
+    "default_title": "TabRelay — Fast Share"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": false
+  },
+  "commands": {
+    "fast-share": {
+      "suggested_key": {
+        "default": "Ctrl+Alt+S",
+        "mac": "MacCtrl+Alt+S"
+      },
+      "description": "TabRelay: Fast Share the current tab"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.svg",
+    "32": "icons/icon-32.svg",
+    "48": "icons/icon-48.svg",
+    "128": "icons/icon-128.svg"
+  }
+}

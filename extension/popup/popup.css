@@ -1,0 +1,106 @@
+body {
+  margin: 0;
+  width: 300px;
+  font: 13px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  color: #1c1c1c;
+  background: #fff;
+}
+
+main {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+h1 {
+  font-size: 14px;
+  margin: 0 0 4px;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.banner.live {
+  background: #fdecea;
+  color: #a3241a;
+}
+
+.banner.idle {
+  background: #eef4ff;
+  color: #1a4ba3;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+button {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #d0d0d0;
+  background: #f7f7f7;
+  cursor: pointer;
+  text-align: left;
+}
+
+button:hover {
+  background: #eee;
+}
+
+button.primary {
+  background: #1a4ba3;
+  border-color: #1a4ba3;
+  color: #fff;
+}
+
+button.primary:hover {
+  background: #163e88;
+}
+
+.hint {
+  color: #5f5f5f;
+  font-size: 12px;
+}
+
+.notice {
+  background: #fff8e1;
+  color: #7a5b00;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+footer {
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+footer a,
+footer button.link {
+  font-size: 12px;
+  color: #1a4ba3;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}

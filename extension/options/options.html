@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>TabRelay — Options</title>
+  <style>
+    body {
+      font: 14px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+      max-width: 560px;
+      margin: 24px auto;
+      color: #1c1c1c;
+      padding: 0 16px;
+    }
+    h1 { font-size: 18px; }
+    section { margin-bottom: 24px; }
+    button {
+      font: inherit;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #d0d0d0;
+      background: #f7f7f7;
+      cursor: pointer;
+    }
+    button:hover { background: #eee; }
+    #origin-list { font-size: 13px; }
+    #status { color: #1a4ba3; min-height: 1.2em; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { text-align: left; padding: 4px 8px; border-bottom: 1px solid #eee; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>TabRelay — Options</h1>
+
+  <section>
+    <h2>Keyboard shortcut</h2>
+    <p>Fast Share defaults to <code>Ctrl+Alt+S</code> (<code>MacCtrl+Alt+S</code> on macOS). It is user-remappable
+      at any time.</p>
+    <button id="remap">Open shortcut settings</button>
+    <p id="remap-fallback" hidden>
+      Your Firefox version does not support opening shortcut settings programmatically.
+      Go to <code>about:addons</code> → gear icon → <em>Manage Extension Shortcuts</em>.
+    </p>
+  </section>
+
+  <section>
+    <h2>Per-origin memory</h2>
+    <p>TabRelay remembers, per hostname, the last <em>staged</em> share shape
+      (<code>tab-promoted-window</code>, <code>window</code>, or <code>screen</code>) so Fast Share can
+      pre-stage it next time (AC-B1/AC-B2). Stored locally only — see the README's privacy section.</p>
+    <div id="origin-list"></div>
+    <button id="clear">Clear remembered origins</button>
+    <p id="status"></p>
+  </section>
+
+  <section>
+    <h2>Privacy</h2>
+    <ul>
+      <li>No network requests anywhere in this extension.</li>
+      <li>No <code>host_permissions</code> — nothing is read from meeting pages.</li>
+      <li>Storage is 100% local (<code>storage.local</code>); nothing syncs or leaves the device.</li>
+      <li>Clearing memory above removes all remembered hostnames immediately.</li>
+    </ul>
+  </section>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

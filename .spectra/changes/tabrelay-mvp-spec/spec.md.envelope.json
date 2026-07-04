@@ -1,0 +1,28 @@
+{
+  "envelope_version": "2.0",
+  "message_id": "aa27bf69-30f8-4e86-8c87-2919eea5e338",
+  "thread_id": "09a0cb19-c3f7-4665-867a-9a19c129f86e",
+  "from": "spectra",
+  "to": "vivi",
+  "performative": "PROPOSE",
+  "edge_origin": "roster",
+  "created_at": "2026-07-03",
+  "artifact": {
+    "kind": "spec",
+    "change_id": "tabrelay-mvp-spec",
+    "tier": "full",
+    "path": ".spectra/changes/tabrelay-mvp-spec/spec.md"
+  },
+  "integrity": {
+    "method": "sha256",
+    "value": "b4bf3e4c6ff7a4f1a73f0a22234436924161dc86b55ecb7f569c099a90c180de"
+  },
+  "ise": {
+    "intent": "Implement the TabRelay Firefox MV3 screen-sharing QoL MVP per spec",
+    "source": "spectra",
+    "entitlement": "propose-only",
+    "assertion_grade": "self-attested"
+  },
+  "trust_level": "standard",
+  "note": "ESL hop: tonberry MCP write operations failed (server sandboxed off filesystem). right_size succeeded (tier=full, deterministic). change.json + folder authored manually honoring ESL layout; spec mirrored to .spectra/specs/tabrelay-mvp-spec.md. Next lifecycle step (proposed->in_progress) requires checker(vigil)!=maker(vivi) drift_check."
+}
