@@ -135,10 +135,21 @@ Five assumptions gate design branches in this build and **could not be live-smok
   since `openCockpitSidebar` is only ever called with the *meeting/origin* window's id
   (never the promoted one) specifically because PF-7 is assumed true.
 
+**tabrelay-preshare-picker (new): PF-P1.** `tabs.captureTab(bgTabId)` snapshots an
+*arbitrary background* candidate tab under `<all_urls>` (Enhanced Control), and the same
+grant un-redacts `title`/`favIconUrl` for background tabs so the picker can show real
+names/favicons instead of the honest generated label. Documented-true (research B5 / MDN
+`tabs.captureTab`) but **could not be live-smoked in this session** — same headless
+limitation as PF-2/3/5/6/7 above. If false: the picker simply shows favicon+title with no
+thumbnail for that tab, and still-redacted tabs keep the honest generated label
+(AC-376) — no code change needed, since `refreshPickerThumbnails` already treats a
+`captureTab` failure as "no thumbnail this tick," never a fake image (mirrors PF-5's own
+fallback). Smoke-confirm below (AC-395).
+
 **Status: PENDING operator verification.** The dated checklist below records PF-2,
-PF-3, PF-5, PF-6, and PF-7 (AC-351) as unchecked until someone runs this against a real
-Firefox + a real Meet call. Do not treat Tracks S1/S2/S4 as *verified* (only as
-*implemented-to-spec*) until they are.
+PF-3, PF-5, PF-6, PF-7, and (new) PF-P1 as unchecked until someone runs this against a
+real Firefox + a real Meet call. Do not treat Tracks S1/S2/S4, or the pre-share picker,
+as *verified* (only as *implemented-to-spec*) until they are.
 
 ## State shape (`storage.local`)
 
@@ -202,6 +213,8 @@ extension/
     deck.js                  Track 2: ordered share-deck ops (add/next/prev/reconcile)
     remote.js                Track 4: remote-control tier decisions + the Enhanced-Control capture gate
     coach.js                 Track 3: the canonical, tested twin of the shipped picker-coach logic
+    picker.js                tabrelay-preshare-picker: candidate-list construction, honest
+                             redaction labels, and the background thumbnail throttle contract
   content/
     meet-coach.js            declared content script (existing meet.google.com host, AC-321) — a
                              small, self-contained classic script (no imports — see its header)
@@ -230,8 +243,9 @@ npm run build          # npx web-ext build --source-dir extension  (produces a .
   the full launch decision table, promotion/swap/restore bookkeeping, sharingState
   predicates, the share deck (`lib/deck.js`), the remote-control tier decisions +
   Enhanced-Control capture gate (`lib/remote.js`), the picker-coach detect/render/hint
-  logic (`lib/coach.js`), the shared popup+sidebar view-model (`lib/hud.js`), and the
-  default storage shape.
+  logic (`lib/coach.js`), the shared popup+sidebar view-model (`lib/hud.js`), the
+  pre-share picker's candidate-list/redaction-label/thumbnail-throttle contracts
+  (`lib/picker.js`), and the default storage shape.
 - `test/background.integration.test.js` exercises `background.js` itself against a
   hand-rolled `browser.*` mock (extended for v3 with `sidebarAction.open`,
   `tabs.captureTab`, `tabs.reload/goBack/goForward/getZoom/setZoom`, and
@@ -242,28 +256,35 @@ npm run build          # npx web-ext build --source-dir extension  (produces a .
   PF-6-false cockpit-nudge fallback, the promote-time confidence snapshot (success and
   PF-5-false fallback), the coach hint composition, base and Enhanced-Control remote
   actions, the Enhanced Control grant/revoke lifecycle, the legacy-`origins` migration,
-  orphan/deck reconciliation, and the honest Stop-presenting injection.
+  orphan/deck reconciliation, the honest Stop-presenting injection, and (new,
+  tabrelay-preshare-picker) the explicit `presentTab` pick routing (present/stage/swap,
+  the rejected-lookup and stale-exclusion notices, and no gestureless sidebar open) plus
+  the `refreshPickerThumbnails` Enhanced-Control gate and throttle wiring.
 - `test/manifest.test.js` mechanically freezes the install-time permission surface and
-  checks the new `sidebar_action`/`content_scripts`/`optional_permissions`/`commands` keys.
+  checks the new `sidebar_action`/`content_scripts`/`optional_permissions`/`commands` keys,
+  including that the pre-share picker added neither (AC-366).
 - Everything else (the real native share picker, real window/capture chrome, real
   sidebar persistence, real `tabs.captureTab` image data, real Firefox
-  commands/shortcuts/permission-prompt UI, and — critically — the five platform facts
+  commands/shortcuts/permission-prompt UI, and — critically — the platform facts
   above) is out of scope for automated testing. See the smoke checklist below.
 
-## Manual smoke checklist — PF-2/PF-3/PF-5/PF-6/PF-7 + the story flows
+## Manual smoke checklist — PF-2/PF-3/PF-5/PF-6/PF-7/PF-P1 + the story flows
 
 **Status as of 2026-07-06: PENDING operator verification.** This maker build only
-self-verifies via `npm test` (170 passing) + `npx web-ext lint --source-dir extension`
+self-verifies via `npm test` (261 passing) + `npx web-ext lint --source-dir extension`
 (0 errors — see "Open items for the checker" for the justified warnings/notice) +
 `npx web-ext build` (clean). No real Firefox instance with a real Google Meet call was
 available in this session, so every row below is unchecked. **Run this against a real
 `about:debugging` temporary install and a real Meet call before treating S1 (sidebar),
-S2 (coaching/snapshot), or S4 (deck) as verified**, and update this section in place with
-the dated, observed result of each row (check the box, note what actually happened, keep
-the date).
+S2 (coaching/snapshot), S4 (deck), or the pre-share picker as verified**, and update this
+section in place with the dated, observed result of each row (check the box, note what
+actually happened, keep the date). **Do not fabricate an observed result** — leave a row
+unchecked, with no invented date/observation, until someone actually runs it.
 
 Run PF-2, PF-3, PF-5, PF-6, and PF-7 **first** — S4 (deck) is gated by PF-2/PF-3, and S1's
-core value proposition (a *persistent* cockpit) is gated by PF-6/PF-7.
+core value proposition (a *persistent* cockpit) is gated by PF-6/PF-7. PF-P1 gates the
+pre-share picker's thumbnails/rich-metadata specifically (AC-395) — the picker's *list*
+itself works with no live verification at all (it degrades honestly either way).
 
 ### Platform facts (v2, carried)
 
@@ -295,6 +316,18 @@ core value proposition (a *persistent* cockpit) is gated by PF-6/PF-7.
       sidebar toggle/affordance available while that window is focused). Observed result:
       _____________________________________________
 
+### Platform facts (tabrelay-preshare-picker, new)
+
+- [ ] **PF-P1** (AC-395) — with Enhanced Control granted, `tabs.captureTab(bgTabId)`
+      succeeds for an arbitrary *background* candidate tab in the sidebar's picker list
+      (not just the hosted/active tab), and the same grant un-redacts that tab's
+      `title`/`favIconUrl` in the picker row. Steps: open the sidebar with several tabs
+      open across two or more windows, turn on Enhanced Control, wait a few seconds, and
+      confirm background rows show a real title/favicon and (shortly after) a thumbnail —
+      OR, if `captureTab` fails for a background tab specifically, confirm the row simply
+      shows favicon+title with no thumbnail (the honest degraded fallback), never a broken
+      image or a fake one. Observed result: _____________________________________________
+
 ### Story flows
 
 - [ ] **S1 presenter sidebar cockpit** — Present/Stage opens the sidebar in the *meeting*
@@ -321,6 +354,32 @@ core value proposition (a *persistent* cockpit) is gated by PF-6/PF-7.
       permission prompt appears (for `<all_urls>`) and, once granted, scroll/media/laser
       work and the confidence thumbnail starts refreshing live; revoke from Options and
       confirm the controls immediately re-lock and no further capture happens.
+- [ ] **S6 pre-share tab picker (tabrelay-preshare-picker)** — the sidebar shows a
+      browsable list of candidate tabs (not just one auto-picked tab), most-recently-used
+      first, with the meeting tab / already-promoted tab / pinned tabs / TabRelay's own
+      cockpit tab never listed; clicking a row presents/stages/swaps that EXACT tab
+      (confirm a mid-live-share pick swaps rather than opening a second 🎯 window);
+      without Enhanced Control, redacted rows show the honest generated label and an
+      upsell appears when at least one row is redacted; clicking the upsell triggers the
+      same Enhanced Control permission prompt as the remote-control row's own unlock
+      button; closing a candidate tab between rendering the list and clicking it shows the
+      "no longer available" notice instead of promoting something unexpected.
+
+### Picker keyboard-accessibility smoke (tabrelay-preshare-picker, AC-394)
+
+- [ ] **Arrow-key row navigation** — with the sidebar picker focused, ArrowDown/ArrowUp
+      move focus one row at a time without wrapping past the first/last row; Home/End jump
+      to the first/last row. Observed result: _____________________________________________
+- [ ] **Enter/Space activates the focused row** — pressing Enter or Space on a focused row
+      presents/stages/swaps that tab, identically to clicking it. Observed result:
+      _____________________________________________
+- [ ] **A visible focus ring is present** — the currently-focused row has a clearly visible
+      outline distinct from hover/default styling, at every step of keyboard navigation.
+      Observed result: _____________________________________________
+- [ ] **Reduced-motion is honored** — with the OS/Firefox "prefers-reduced-motion" setting
+      enabled, the picker row hover/focus transition is disabled (no animated transition),
+      matching the same convention already used for the live-status dot. Observed result:
+      _____________________________________________
 
 ## Honest-stop limitation (carried from v1/v2)
 
@@ -396,6 +455,30 @@ re-title themselves anyway.
   change. `sidebar_action`/`content_scripts`/`optional_permissions` are all supported at
   112.0; only `commands.openShortcutSettings` (137+, feature-detected) needs a newer
   Firefox, and only for that one convenience button.
+- **tabrelay-preshare-picker: no `tabs` permission was added** for the new browsable
+  candidate list — it degrades honestly instead (redacted rows show a generated
+  `"Tab — Window N · last used Xm ago"` label from the always-readable
+  `id`/`windowId`/`lastAccessed` fields, plus a one-tap Enhanced Control upsell), per D1's
+  frozen three-permissions-one-host install surface. PF-P1 (above) is the live-unverified
+  fact this tradeoff rests on.
+- **The sidebar picker's view-model (`lib/hud.js#model.picker`) deliberately omits
+  `favIconUrl`, carrying only `{tabId, label, redacted, isDefault}` per row.** The
+  favicon (when present) is read directly by `sidebar/sidebar.js` from the richer
+  candidate list it already computed via `lib/picker.js#buildCandidateList` — the exact
+  same "outside the compared model" pattern `view.presentTarget` already used before this
+  feature. This keeps `hudModelsEqual`'s model-equality guarantee (AC-393) airtight without
+  needing a special case: only genuinely-changing, per-row *text* lives in the compared
+  model; anything else (favicon URLs, thumbnails) is painted outside it.
+- **`pickSidebarPresentTarget` gained an own-extension-page exclusion it never had
+  before** (AC-377), as a direct consequence of extracting one shared eligibility
+  predicate (`lib/launcher.js#isEligibleCandidate`) for both the existing auto-pick and
+  the new candidate list — a deliberate behavior change, not an accidental one, pinned by
+  its own `test/launcher.test.js` fixture.
+- **Promote-time snapshot reuse in the picker was considered and withdrawn** (the plan's
+  AC-386, at critique) — `captureSnapshot` stores `{dataUrl, title, favIconUrl, ts}` with
+  no source-tab id, and the tab a snapshot depicts is always the *hosted* tab, which the
+  picker excludes from its own candidates (AC-373) — so the criterion could essentially
+  never fire. Deferred to a future layer if snapshots ever record their source tab id.
 
 ## Open items for the checker
 
@@ -410,7 +493,8 @@ re-title themselves anyway.
   - `MISSING_DATA_COLLECTION_PERMISSIONS` notice — the manifest key is schema-reserved for
     future use; adding it today is itself flagged, so it's intentionally left out until
     Firefox actually requires it (carried from v2).
-- The PF-2/PF-3/PF-5/PF-6/PF-7 + story-flow checklist above is **PENDING** — a human (or
-  the ESL checker) must run it in a real Firefox profile against a real Meet call before
-  this build, and specifically Tracks S1/S2/S4, are treated as verified rather than
-  implemented-to-spec.
+- The PF-2/PF-3/PF-5/PF-6/PF-7/PF-P1 + story-flow + picker-accessibility checklists above
+  are **PENDING** (AC-394/395 explicitly, same class as the carried PF checklist) — a
+  human (or the ESL checker) must run them in a real Firefox profile against a real Meet
+  call before this build, and specifically Tracks S1/S2/S4 and the pre-share picker, are
+  treated as verified rather than implemented-to-spec.

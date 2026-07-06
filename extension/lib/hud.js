@@ -26,6 +26,12 @@ const PF3_DEGRADED_NOTICE =
 const ENHANCED_UNLOCK_COPY =
   'Enhanced Control lets TabRelay scroll, play/pause media, and show a laser pointer in the shared tab — and, as part of the same grant, keep the confidence thumbnail live. It asks for access to all sites (needed because the shared tab can be anything), stays off until you turn it on, and you can revoke it any time from Options.';
 
+// tabrelay-preshare-picker (AC-383): honest upsell copy for the picker —
+// names exactly what Enhanced Control reveals (tab names + previews) for the
+// rows this build cannot otherwise show.
+const PICKER_UPSELL_COPY =
+  'Enhanced Control reveals real tab names and live previews for every tab in this list — right now, redacted tabs only show a generic label.';
+
 function freshNotice(lastNotice, now) {
   if (!lastNotice) return null;
   if (now - lastNotice.ts >= NOTICE_TTL_MS) return null;
@@ -147,6 +153,72 @@ function withSidebarRemoteEverywhere(model, { surface, hasEnhancedControl }) {
 }
 
 /**
+ * tabrelay-preshare-picker — the picker's view-model section (AC-381, 383,
+ * 384, 392, 393). `candidates` is the plain-data array
+ * `lib/picker.js#buildCandidateList` already produced (recency-ordered, each
+ * entry carrying `{tabId, redacted, title, favIconUrl, label}`); this
+ * function reduces it to ONLY stable per-row keys + flags —
+ * `{tabId, label, redacted, isDefault}` — and NEVER image data (AC-393):
+ * `hudModelsEqual` is a whole-model JSON.stringify compare (see below), so
+ * any per-frame thumbnail data inside the model would make successive
+ * renders unequal and rebuild the picker DOM mid-click — the exact
+ * dead-click bug AC-393 guards against. Thumbnails are painted onto
+ * already-rendered, stable row nodes by the renderer, entirely outside this
+ * model (see sidebar.js).
+ *
+ * @param {{candidates?: Array<{tabId: number, label: string, redacted: boolean}>, hasEnhancedControl?: boolean}} input
+ * @returns {object|undefined} the picker section, or undefined when there
+ *   are no candidates to show
+ */
+function buildPickerSection({ candidates, hasEnhancedControl }) {
+  const list = Array.isArray(candidates) ? candidates : [];
+  if (list.length === 0) return undefined;
+
+  // AC-392: exactly one entry flagged as the default target — entries[0],
+  // since `candidates` already arrives recency-ordered (the same default
+  // pickSidebarPresentTarget/buildCandidateList's own ordering guarantees).
+  const entries = list.map((c, index) => ({
+    tabId: c.tabId,
+    label: c.label,
+    redacted: Boolean(c.redacted),
+    isDefault: index === 0,
+  }));
+
+  const redactedCount = entries.filter((e) => e.redacted).length;
+
+  return {
+    entries,
+    defaultTabId: entries[0]?.tabId ?? null,
+    redactedCount,
+    // AC-383: only surfaced when Enhanced Control is NOT granted and at
+    // least one row is genuinely redacted — never shown once granted, even
+    // if some rows still happen to be redacted for some other reason.
+    showUpsell: !hasEnhancedControl && redactedCount > 0,
+    // AC-381: thumbnails are only ever requested/painted once this is true.
+    thumbnailsEnabled: Boolean(hasEnhancedControl),
+    upsellCopy: PICKER_UPSELL_COPY,
+    // AC-384: the SAME action id the remote section's unlock button already
+    // uses — reusing the one gesture-bound permissions.request path, not a
+    // second permission mechanism.
+    unlockAction: { id: 'enhanced-unlock', label: 'Turn on Enhanced Control' },
+  };
+}
+
+/**
+ * The picker section lives on the sidebar surface only, in EVERY state that
+ * has at least one candidate — idle (browse, then pick) or live (AC-363's
+ * swap-by-pick) alike. Mirrors `withSidebarRemoteEverywhere`'s "attach
+ * regardless of live/idle" shape above, for the same reason: picking a tab
+ * to present doesn't depend on there already being a hosted tab.
+ */
+function withSidebarPickerList(model, { surface, candidates, hasEnhancedControl }) {
+  if (surface !== 'sidebar' || model.picker) return model;
+  const picker = buildPickerSection({ candidates, hasEnhancedControl });
+  if (!picker) return model;
+  return { ...model, picker };
+}
+
+/**
  * Structural equality between two HUD models (both are JSON-safe plain data
  * — no functions or DOM references). Callers (sidebar.js) use this to skip
  * rebuilding the DOM when a re-render trigger produced no actual change.
@@ -263,6 +335,7 @@ function buildLiveUnmanaged(input) {
  * @param {boolean} [input.hasEnhancedControl]    the optional `<all_urls>` grant is currently held
  * @param {{dataUrl: string|null, title: string|null, favIconUrl: string|null}|null} [input.snapshot]  promote-time capture (AC-323/324/325)
  * @param {{dataUrl: string, ts: number}|null} [input.liveThumbnail]  latest Enhanced-Control interval refresh (AC-326)
+ * @param {Array<{tabId: number, label: string, redacted: boolean}>|null} [input.candidates]  tabrelay-preshare-picker: the plain-data candidate list from lib/picker.js#buildCandidateList (AC-361/362/363's picker model)
  * @param {number} [input.now]
  * @returns {object} the HUD view-model for popup.js/sidebar.js to render
  */
@@ -281,6 +354,7 @@ export function buildHudModel({
   hasEnhancedControl = false,
   snapshot = null,
   liveThumbnail = null,
+  candidates = null,
   now = Date.now(),
 } = {}) {
   const input = {
@@ -340,5 +414,7 @@ export function buildHudModel({
     };
   }
 
-  return withSidebarRemoteEverywhere(model, { surface, hasEnhancedControl });
+  model = withSidebarRemoteEverywhere(model, { surface, hasEnhancedControl });
+  model = withSidebarPickerList(model, { surface, candidates, hasEnhancedControl });
+  return model;
 }

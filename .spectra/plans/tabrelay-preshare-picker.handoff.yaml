@@ -1,0 +1,61 @@
+plan: tabrelay-preshare-picker
+eidolon: ramza
+executor: vivi
+tier: full
+status: REFINED_AWAITING_CRITIC_REREVIEW   # refine cycle 1 remediated all critic findings; critic re-reviews before Assemble; A not self-taken
+builds_on: tabrelay-cockpit-and-deck
+spec: .spectra/plans/tabrelay-preshare-picker.md
+acceptance: .spectra/plans/tabrelay-preshare-picker.acceptance.md
+acceptance_sha256: a302df15abd34c2334ab03bee8c1d47bd072f5e82f9f0ed8616ca730f6d8cbbd
+state: .spectra/plans/tabrelay-preshare-picker.state.json
+critic: { author: ramza:planner:picker-author, checker: ramza:critic:independent-review, cycle1_verdict: REJECT, cycle1_refine: 2.8 }
+rightsize: { score: 5, tier: full, boundary: "lite/full", decisive_signals: [files-est>=10, security-redaction-and-optional-perm, cross-module-contract] }
+complexity: { total: 8, verdict: extended }
+confidence: { total: 86, verdict: AUTO_PROCEED, note: "instrument reads AUTO_PROCEED; held below true auto-proceed by the pending critic re-review" }
+selected_hypothesis: hypA-sidebar-list-reuse   # explore 85 elite
+rejected: [hypB-confirm-only(73), hypC-separate-page(67.5), hypD-replace-autopick(66), hypE-live-grid(60)]
+core_decision: "research approach 1 (stage-then-share): sidebar browsable list -> presentTab{tabId} -> reuse decideLaunchAction -> swapShare|presentToMeeting|promoteTab -> existing 🎯 titlePreface + coaching. Native getDisplayMedia picker is untouchable (A1); this is a staging picker in front of it."
+refine_cycle1_changes:
+  - "AC-386 WITHDRAWN (no snapshot.tab field; collides with AC-373). Deferred. Ids not renumbered. 24 active ACs."
+  - "Thumbnails BACKGROUND-executed via refreshPickerThumbnails (mirrors refreshLiveThumbnail); AC-382 moved SP3 -> SP2; deleted 'renderer executes captureTab' wording."
+  - "AC-364: try/catch around browser.tabs.get REJECTION (not null return)."
+  - "Per-row thumbnails kept OUT of the hudModelsEqual-compared model; model carries only {tabId,label,redacted,isDefault} + flags; renderer paints images onto stable row nodes after render."
+  - "Single-owner AC<->story mapping; every VERIFY file inside owning story's declared files."
+  - "AC-377: own-extension-page exclusion is a deliberate behavior change to pickSidebarPresentTarget; new launcher.test.js own-page fixture."
+  - "AC-394/395 flagged as manual dated-README checklists, excluded from 'npm test green'."
+scope_globs:
+  - "extension/lib/picker.js"
+  - "extension/lib/launcher.js"
+  - "extension/lib/hud.js"
+  - "extension/sidebar/*"
+  - "extension/background.js"
+  - "test/picker.test.js"
+  - "test/hud.test.js"
+  - "test/launcher.test.js"
+  - "test/manifest.test.js"
+  - "test/background.integration.test.js"
+  - "README.md"
+install_time_permission_freeze: [activeTab, storage, scripting, "host https://meet.google.com/*"]   # UNCHANGED (D1/AC-366); NO tabs permission; NO new command
+new_files: [extension/lib/picker.js, test/picker.test.js]
+new_message_types: [presentTab, refreshPickerThumbnails]   # presentTab{tabId} explicit pick; refreshPickerThumbnails -> background captureTab under Enhanced Control gate + throttle
+thumbnail_execution: background   # mirrors refreshLiveThumbnail (background.js:680-691,1152); NEVER renderer-executed; images never enter the compared model
+state_change: none   # candidate list derived; thumbnail cache is background-side, tabId-keyed, in-memory. D3 satisfied by an explicit no-persist decision.
+enhanced_control_gating:
+  without_grant: "readable rows (active/Meet-host/activeTab-granted) show title+favicon; other rows show honest 'Tab — Window N · last used Xm ago' from id/windowId/lastAccessed; one-tap upsell reuses enhanced-unlock; refreshPickerThumbnails issues ZERO captureTab (AC-382)"
+  with_grant: "<all_urls> un-redacts metadata for all tabs; background captureTab per candidate, throttled by shouldCaptureThumbnail (min-interval + per-refresh cap + TTL); renderer paints results onto stable rows after render"
+stories:
+  SP1: { name: candidate-list pure module, timebox: 2d, risk: P0, acs: [AC-371, AC-372, AC-373, AC-374, AC-375, AC-376, AC-377, AC-385, AC-391], files: [extension/lib/picker.js, extension/lib/launcher.js, test/picker.test.js, test/launcher.test.js] }
+  SP2: { name: explicit-pick wiring + background thumbnails, timebox: 2d, risk: P0, acs: [AC-361, AC-362, AC-363, AC-364, AC-365, AC-366, AC-382, AC-396], depends_on: [SP1], files: [extension/background.js, test/background.integration.test.js, test/manifest.test.js] }
+  SP3: { name: cockpit picker view-model + renderer, timebox: 2d, risk: P0, acs: [AC-381, AC-383, AC-384, AC-392, AC-393], depends_on: [SP1], provides: "picker model that SP2 AC-361/362/363 act on", files: [extension/lib/hud.js, extension/sidebar/sidebar.js, extension/sidebar/sidebar.css, test/hud.test.js] }
+  SP4: { name: live smoke + a11y checklist, timebox: 1d, risk: P1, acs: [AC-394, AC-395], verifies: [PF-P1], manual_readme_only: true, files: [README.md] }
+story_order: [SP1, SP2, SP3, SP4]
+per_story_gate: "npm test green + npx web-ext lint --source-dir extension 0 errors + no install-time permission/command drift (AC-366). NOTE: AC-394/395 are manual dated-README smoke checklists, NOT part of 'npm test green'."
+platform_facts:
+  PF-P1: "captureTab of an arbitrary background tab under <all_urls> + <all_urls> un-redacts title/favIconUrl. Documented-true (research B5 / MDN). Fallback: no thumbnail / degraded label. Smoke: SP4."
+  PF-2_PF-3_carried: "swap-while-live (AC-363) rides existing swapShare; inherits its AC-213/214 + AC-315 fallbacks; NO new platform exposure."
+risks_carried: [RISK-1 popup-window PF-2/PF-3 (via swapShare only), RISK-2 redaction (honest degraded label + upsell), GAP-1 (hud.js now fully read incl. captureSnapshot shape; deck/remote/promotions untouched)]
+non_goals: [replace/read the native getDisplayMedia picker, tab MediaStream/tabCapture, Chrome picker-steering options, research approaches 2/3/4, tabs permission, separate picker page, persisted picker state, promote-time snapshot reuse (deferred AC-386)]
+escalation:
+  - "CRITIC RE-REVIEW REQUIRED before Assemble: cycle-1 REJECT remediated; critic must re-review the revised artifacts, then ramza-gate advance --to A. Do NOT self-advance."
+  - "Product sign-off on the degraded-list tradeoff (R1) + upsell copy before Vivi starts."
+  - "SP4 PF-P1 smoke before shipping Enhanced-Control thumbnails."

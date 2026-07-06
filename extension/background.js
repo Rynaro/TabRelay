@@ -36,6 +36,7 @@ import { isMeetingHost, pickMeetingTab } from './lib/meeting.js';
 import { stopPresentingInPage } from './lib/meet-present.js';
 import { isScreenSharing } from './lib/sharing.js';
 import { buildHintText } from './lib/coach.js';
+import { shouldCaptureThumbnail } from './lib/picker.js';
 import { addEntry as addDeckEntry, nextIndex as deckNextIndex, prevIndex as deckPrevIndex, reconcileDeck } from './lib/deck.js';
 import { describeRemoteAction, nextZoomFactor, canCaptureLiveThumbnail } from './lib/remote.js';
 import {
@@ -696,6 +697,57 @@ async function refreshLiveThumbnail() {
   }
 }
 
+// tabrelay-preshare-picker (Track P3, AC-382/385): background-executed,
+// Enhanced-Control-gated, throttled thumbnail capture for the sidebar's
+// pre-share picker — mirrors refreshLiveThumbnail's discipline exactly
+// (same gate, same `captureTab({format:'jpeg', quality:50})` shape). Per the
+// critic's remediation note: this handler stays STATELESS about the
+// candidate set itself — the sidebar already computed the candidate list
+// (lib/picker.js#buildCandidateList) and sends the tabIds it wants refreshed;
+// the only thing this function keeps is the small in-memory, tabId-keyed
+// thumbnail cache the throttle needs (never persisted to storage.local — no
+// new state, per D3/§State).
+const pickerThumbnailCache = new Map();
+
+/**
+ * @param {Array<number>|undefined} candidateTabIds  the tabIds the sidebar's
+ *   rendered candidate list currently holds
+ * @returns {Promise<Record<string, string>>} tabId -> dataUrl, only for the
+ *   candidates the throttle admitted AND whose capture actually succeeded
+ */
+async function refreshPickerThumbnails(candidateTabIds) {
+  const state = await loadState();
+  // AC-382: without the grant, zero captureTab calls for ANY candidate tab —
+  // checked first, before the throttle even runs.
+  if (!state.enhancedControl) return {};
+
+  const ids = Array.isArray(candidateTabIds) ? candidateTabIds : [];
+  const now = Date.now();
+  const results = {};
+  let capturedThisRefresh = 0;
+
+  for (const tabId of ids) {
+    // AC-385: the pure throttle contract — min-interval + per-refresh budget
+    // + cache TTL, all enforced here, none of it in the renderer.
+    if (!shouldCaptureThumbnail(tabId, pickerThumbnailCache, now, { capturedThisRefresh })) continue;
+
+    capturedThisRefresh += 1;
+    try {
+      const dataUrl = await browser.tabs.captureTab(tabId, { format: 'jpeg', quality: 50 });
+      if (dataUrl) {
+        pickerThumbnailCache.set(tabId, { dataUrl, ts: now });
+        results[tabId] = dataUrl;
+      }
+    } catch (err) {
+      // Honest, non-fatal: this candidate simply shows no thumbnail this
+      // tick (the row already has its favicon/label) — never a fake image.
+      console.warn('TabRelay: picker thumbnail capture failed', err);
+    }
+  }
+
+  return results;
+}
+
 // ---------------------------------------------------------------------------
 // Picker coaching (AC-321..322, S2, v3) — answers the meet-coach content
 // script's hint request. The hint text is now a fixed, marker-naming string
@@ -855,6 +907,90 @@ async function runSidebarPresent() {
   // already-open sidebar (AC-303's "same gesture" requirement is already
   // satisfied by construction — there is nothing to open), and re-focusing
   // the meeting window would only fight presentToMeeting's own focus step.
+}
+
+// ---------------------------------------------------------------------------
+// tabrelay-preshare-picker (Track P1, AC-361..366/396): the EXPLICIT pick
+// from the sidebar's browsable candidate list. Distinct from
+// runSidebarPresent above (the auto-pick keyboard/no-selection fallback,
+// still list[0] of the very same eligibility rule — see
+// lib/launcher.js#pickSidebarPresentTarget/lib/picker.js#buildCandidateList)
+// and from runFastShare (the toolbar/keyboard path). The sidebar renderer
+// computes the candidate list and sends the chosen tabId; this function never
+// re-derives "what the list looked like" — it only re-validates the ONE
+// chosen tab against fresh exclusions before acting (R4/AC-365).
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {number} tabId  the candidate the user actually clicked in the
+ *   sidebar's browsable list
+ */
+async function runSidebarPresentTab(tabId) {
+  let tab;
+  try {
+    // AC-364: in Firefox this REJECTS (it does not return null) once the tab
+    // is gone — caught here, never left to bubble, never a silent no-op.
+    tab = await browser.tabs.get(tabId);
+  } catch (err) {
+    console.warn('TabRelay: presentTab lookup rejected — the tab is likely gone', err);
+    await surfaceNotice('That tab is no longer available — pick another.');
+    return;
+  }
+
+  const state = await loadState();
+  const meetingTabs = await queryMeetingTabs();
+  const promotedTabIds = Object.values(state.promotions ?? {}).map((entry) => entry.hostedTabId);
+
+  // AC-365 (R4, TOCTOU guard): re-validate against FRESHLY queried
+  // meeting/promoted sets — the chosen tab may have become a meeting-host
+  // tab or been promoted since the sidebar's list was rendered. Never trust
+  // stale UI state for the real action, same discipline as
+  // deckCycle/runSidebarPresent.
+  if (meetingTabs.some((t) => t.id === tabId) || promotedTabIds.includes(tabId)) {
+    await surfaceNotice('That tab is no longer available to present — pick another.');
+    return;
+  }
+
+  const live = await currentLiveShare(state);
+  const livePromo = live.mode === 'managed' ? live.promotion : null;
+
+  // AC-361/362/363: reuse the v2 decision table wholesale — no parallel
+  // logic. The sidebar path deliberately does not re-run privileged-scheme
+  // checks (same as runSidebarPresent above): `promotability` is assumed
+  // true by construction, `isMeetingHost`/`alreadyPromoted` are false by
+  // construction (the tab was just re-validated against both sets above).
+  const decision = decideLaunchAction({
+    promotability: { promotable: true, reason: null },
+    isMeetingHost: false,
+    alreadyPromoted: false,
+    livePromotedShare: Boolean(livePromo),
+    meetingTabPresent: meetingTabs.length > 0,
+  });
+
+  if (decision.action === 'swap') {
+    // AC-363: picking a candidate while a share is live swaps it in, rather
+    // than creating a second promotion — inherits swapShare's PF-2/PF-3
+    // handling wholesale.
+    await swapShare(tab, livePromo);
+  } else if (decision.action === 'present') {
+    // AC-361
+    await presentToMeeting(tab, meetingTabs);
+    await saveState({ lastNotice: null });
+  } else if (decision.action === 'stage-only') {
+    // AC-362
+    await promoteTab(tab);
+    await saveState({
+      lastNotice: { reason: 'Staged — open a meeting when you’re ready, then present it.', ts: Date.now() },
+    });
+  }
+  // 'focus-existing'/'guidance'/'direct' are unreachable here by
+  // construction (promotability is assumed promotable, and the tab was just
+  // re-validated as neither a meeting host nor already promoted) — no branch
+  // needed for them, same discipline as runSidebarPresent above.
+
+  await refreshBadgeAndPopup();
+  // AC-396: no openCockpitSidebar() call — this gesture originated INSIDE
+  // the already-open sidebar, exactly like runSidebarPresent.
 }
 
 // ---------------------------------------------------------------------------
@@ -1091,6 +1227,22 @@ browser.runtime.onMessage.addListener((message) => {
     return runSidebarPresent();
   }
 
+  // tabrelay-preshare-picker: the EXPLICIT pick from the sidebar's browsable
+  // candidate list — distinct from 'presentFromSidebar' (the auto-pick
+  // fallback above) and from 'fastShare'. Carries the tabId the user
+  // actually clicked (AC-361..366, 396).
+  if (message.type === 'presentTab') {
+    return runSidebarPresentTab(message.tabId);
+  }
+
+  // tabrelay-preshare-picker: background-executed, Enhanced-Control-gated,
+  // throttled thumbnail refresh for the picker (AC-382/385). The sidebar
+  // sends the candidate tabIds it wants refreshed; this handler stays
+  // stateless about the candidate SET itself.
+  if (message.type === 'refreshPickerThumbnails') {
+    return refreshPickerThumbnails(message.tabIds);
+  }
+
   if (message.type === 'restorePromoted') {
     return (async () => {
       const state = await loadState();
@@ -1217,10 +1369,12 @@ export {
   NOTICE_FLASH_MS,
   openCockpitSidebar,
   runSidebarPresent,
+  runSidebarPresentTab,
   addToDeck,
   deckCycle,
   runRemoteAction,
   refreshLiveThumbnail,
+  refreshPickerThumbnails,
   buildCoachHint,
   captureSnapshot,
 };

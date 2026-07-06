@@ -419,3 +419,94 @@ test('hudModelsEqual: null/undefined handled without throwing', () => {
   assert.equal(hudModelsEqual(null, undefined), false);
   assert.equal(hudModelsEqual(buildHudModel(), null), false);
 });
+
+// ---------------------------------------------------------------------------
+// tabrelay-preshare-picker — Track P3: the picker view-model section
+// (AC-381, 383, 384, 392, 393). `candidates` is the plain-data array
+// lib/picker.js#buildCandidateList already produces — hud.js only reduces it
+// to stable per-row keys + flags, never image data.
+// ---------------------------------------------------------------------------
+
+const PICKER_CANDIDATES = [
+  { tabId: 1, label: 'My Deck', redacted: false },
+  { tabId: 2, label: 'Tab — Window 1 · last used 3m ago', redacted: true },
+];
+
+test('picker marks thumbnails enabled under Enhanced Control', () => {
+  // AC-381
+  const granted = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: PICKER_CANDIDATES, hasEnhancedControl: true });
+  assert.equal(granted.picker.thumbnailsEnabled, true);
+
+  const locked = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: PICKER_CANDIDATES, hasEnhancedControl: false });
+  assert.equal(locked.picker.thumbnailsEnabled, false);
+});
+
+test('picker surfaces the Enhanced Control upsell when redacted', () => {
+  // AC-383
+  const locked = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: PICKER_CANDIDATES, hasEnhancedControl: false });
+  assert.equal(locked.picker.showUpsell, true);
+  assert.match(locked.picker.upsellCopy, /name/i);
+  assert.match(locked.picker.upsellCopy, /preview/i);
+
+  const granted = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: PICKER_CANDIDATES, hasEnhancedControl: true });
+  assert.equal(granted.picker.showUpsell, false, 'granted Enhanced Control never shows the upsell');
+
+  const allReadable = [{ tabId: 1, label: 'My Deck', redacted: false }];
+  const noneRedacted = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: allReadable, hasEnhancedControl: false });
+  assert.equal(noneRedacted.picker.showUpsell, false, 'no upsell when nothing is actually redacted');
+});
+
+test('picker upsell reuses the enhanced-unlock action', () => {
+  // AC-384: the SAME action id the remote section's own unlock button uses,
+  // so the same gesture-bound permissions.request() path runs either way.
+  const model = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: PICKER_CANDIDATES, hasEnhancedControl: false });
+  assert.equal(model.picker.unlockAction.id, 'enhanced-unlock');
+  assert.equal(model.picker.unlockAction.id, model.remote.enhanced.unlockAction.id);
+});
+
+test('picker exposes stable ids, labels, and a single default', () => {
+  // AC-392
+  const candidates = [
+    { tabId: 1, label: 'A', redacted: false },
+    { tabId: 2, label: 'B', redacted: false },
+    { tabId: 3, label: 'C', redacted: true },
+  ];
+  const model = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates });
+
+  assert.equal(model.picker.entries.length, 3);
+  for (const entry of model.picker.entries) {
+    assert.equal(typeof entry.tabId, 'number');
+    assert.ok(entry.label.length > 0, 'every entry has an accessible label');
+  }
+
+  const defaults = model.picker.entries.filter((e) => e.isDefault);
+  assert.equal(defaults.length, 1, 'exactly one entry is flagged as the default target');
+  assert.equal(defaults[0].tabId, 1);
+  assert.equal(model.picker.defaultTabId, 1);
+});
+
+test('value-identical picker models compare equal', () => {
+  // AC-393: identical stable keys/flags (no image data anywhere in this
+  // shape) must compare equal — an unrelated tab-churn event must not force
+  // sidebar.js to rebuild the picker DOM mid-click.
+  const a = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: PICKER_CANDIDATES, hasEnhancedControl: false });
+  const b = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: [...PICKER_CANDIDATES], hasEnhancedControl: false });
+  assert.notEqual(a, b, 'sanity: distinct object instances');
+  assert.equal(hudModelsEqual(a, b), true);
+
+  const changed = buildHudModel({
+    surface: 'sidebar',
+    meetingTabPresent: false,
+    candidates: [{ tabId: 1, label: 'A', redacted: false }],
+    hasEnhancedControl: false,
+  });
+  assert.equal(hudModelsEqual(a, changed), false, 'a genuinely different candidate set compares unequal');
+});
+
+test('no candidates means no picker section at all', () => {
+  const model = buildHudModel({ surface: 'sidebar', meetingTabPresent: false, candidates: [] });
+  assert.equal(model.picker, undefined);
+
+  const popupModel = buildHudModel({ surface: 'popup', meetingTabPresent: false, candidates: PICKER_CANDIDATES });
+  assert.equal(popupModel.picker, undefined, 'the picker never leaks onto the popup surface');
+});

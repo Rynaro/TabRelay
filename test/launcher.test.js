@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decideLaunchAction, pickSidebarPresentTarget } from '../extension/lib/launcher.js';
+import { buildCandidateList } from '../extension/lib/picker.js';
 
 const promotable = { promotable: true, reason: null };
 
@@ -177,4 +178,25 @@ test('pickSidebarPresentTarget: missing lastAccessed defaults to 0, never throws
   const noTimestamp = { id: 1, windowId: 10, active: true };
   const withTimestamp = { id: 2, windowId: 11, active: true, lastAccessed: 10 };
   assert.equal(pickSidebarPresentTarget([noTimestamp, withTimestamp]), withTimestamp);
+});
+
+// ---------------------------------------------------------------------------
+// tabrelay-preshare-picker (AC-377): pickSidebarPresentTarget and
+// buildCandidateList (lib/picker.js) now consume the SAME extracted
+// eligibility predicate (isEligibleCandidate) + recency comparator
+// (byRecencyDesc) — this is a deliberate behavior change to
+// pickSidebarPresentTarget, which never excluded own-extension pages
+// before. Every fixture above has no `url` field at all, so none of them is
+// affected by the new guard; this fixture pins the change itself.
+// ---------------------------------------------------------------------------
+
+test('auto-pick and candidate list share one eligibility rule including own-extension-page exclusion', () => {
+  const ownPage = { id: 40, windowId: 50, active: true, url: 'moz-extension://abc123/sidebar/sidebar.html', lastAccessed: 999999 };
+  const content = { id: 41, windowId: 51, active: true, url: 'https://slides.example.com', lastAccessed: 100 };
+
+  const target = pickSidebarPresentTarget([ownPage, content]);
+  assert.equal(target, content, 'pickSidebarPresentTarget never auto-picks its own extension page');
+
+  const candidates = buildCandidateList([ownPage, content]);
+  assert.deepEqual(candidates.map((e) => e.tabId), [content.id], 'buildCandidateList excludes the same own-extension-page tab');
 });

@@ -86,3 +86,19 @@ test('manifest_version is 3 and background is an event page (module script)', ()
   assert.deepEqual(manifest.background?.scripts, ['background.js']);
   assert.equal(manifest.background?.type, 'module');
 });
+
+test('picker adds no install-time permission or command', () => {
+  // AC-366 (tabrelay-preshare-picker, D1): the picker introduces new runtime
+  // MESSAGE types (presentTab, refreshPickerThumbnails) and a background-side
+  // in-memory thumbnail cache — none of which touch the manifest's
+  // install-time surface. Still exactly activeTab/storage/scripting plus the
+  // single meet.google.com host permission, no `tabs` permission, and no new
+  // command added.
+  assert.deepEqual(manifest.permissions?.slice().sort(), ['activeTab', 'scripting', 'storage']);
+  assert.equal(manifest.permissions.includes('tabs'), false, 'no tabs permission was added for the picker');
+  assert.deepEqual(manifest.host_permissions, ['https://meet.google.com/*']);
+  assert.deepEqual(manifest.optional_permissions, ['<all_urls>']);
+
+  const commandNames = Object.keys(manifest.commands ?? {}).sort();
+  assert.deepEqual(commandNames, ['deck-next', 'deck-prev', 'fast-share'], 'no new command was added for the picker');
+});
