@@ -1,92 +1,213 @@
 # TabRelay
 
-A small, local-only Firefox MV3 WebExtension that reduces screen-sharing friction to the minimum viable set:
+**TabRelay v3 — Presenter Cockpit, Share Deck, Picker Coaching & Remote Control.** A
+small, local-only Firefox MV3 WebExtension that makes a Meet call on Firefox measurably
+faster and calmer than stock Firefox alone, and reaches past Chrome+Meet in places only a
+Firefox-specific extension can (live share-swap and a persistent cockpit driven by
+Firefox-only signals Chrome extensions don't have; a one-shot confidence snapshot; a
+multi-tab share deck). v3 builds directly on the shipped v2 core (promote/present/swap/
+restore, 22/22 v2 ACs, still green) — nothing in v2's frozen behaviour was renegotiated.
 
-- **A — Fast Share Launcher.** One toolbar click or keyboard shortcut promotes the current tab into its own focused, chrome-stripped window, so the very next click in Firefox's native share picker lands on it.
-- **B — Share Picker QoL (staging, not replacement).** TabRelay cannot touch Firefox's native `getDisplayMedia()` picker, so it stages the environment instead and remembers, per site, the last share *shape* you used (`tab-promoted-window` | `window` | `screen`), pre-staging it next time.
-- **C — Presenter Continuity HUD.** A toolbar badge and popup driven purely by Firefox's `tabs.Tab.sharingState` — zero page-script injection — keep the meeting reachable while you're sharing.
+One context-aware action — the toolbar's primary button, or one keyboard shortcut —
+always does the right next thing:
 
-TabRelay is **not** a meeting tool: no recording, no chat, no layout manager, no cloud, no account, no telemetry, no network calls anywhere in the code. Firefox-first only.
+- **On a content tab, a meeting is open** → **present this tab**: it's staged into its
+  own 🎯-titled window, you're delivered straight to the meeting tab one click from
+  "Present now" → pick the 🎯 window, and the **persistent cockpit sidebar** opens in that
+  same meeting window (the same click that presents also opens the cockpit).
+- **On a content tab, no meeting open yet** → **stage it**: same clean window, same
+  cockpit-opening gesture, ready for whenever you join a call.
+- **On the meeting tab itself** → guidance, never promotion. You present *into* a
+  meeting, not the meeting tab.
+- **A share is already live** → the same action becomes **swap**: the tab you're on now
+  moves into the already-shared window; the tab it replaces glides back home. The cockpit
+  also lets you register several tabs into an ordered **share deck** and cycle through
+  them with **deck-next**/**deck-prev** (or the cockpit's Next/Previous buttons) — cycling
+  rides the exact same swap mechanics.
+- **In Meet's own picker flow** → an in-page coach names the 🎯-marked window the moment
+  you click "Present now", and the cockpit shows a one-shot **confidence snapshot** taken
+  at the instant you staged the tab, so you can double-check you promoted the right thing
+  before you even open the native picker.
+- **During the call** → the cockpit's remote-control row can reload/back/forward/zoom the
+  shared tab for free; an optional, default-off **Enhanced Control** grant additionally
+  unlocks scroll/media-toggle/laser-pointer and a live-refreshing thumbnail — one
+  consolidated, revocable permission, requested from a cockpit button, never pre-granted.
+- **The share ends** (Meet's own control, the cockpit's Stop button, or the window just
+  closing) → every tab the promotion (and the deck) ever touched is restored to its
+  origin, and focus lands back in the call.
+
+TabRelay is **not** a meeting tool: no recording, no chat, no layout manager, no cloud,
+no account, no telemetry, no network calls anywhere in the code. Firefox-first only.
 
 ## Why this exists (and what it can't do)
 
-Firefox has no per-tab screen capture. `getDisplayMedia()` only offers *windows* and *screens* to the user — there is no `tabCapture`, no `preferCurrentTab`, no `CaptureController`, and extensions cannot restyle, reorder, pre-select, or bypass the native picker. That is the root cause of "sharing the wrong thing" friction, and it is **not** fixable at the extension layer. TabRelay does not fight the picker — it stages the environment (promote the tab you want to share into its own window) so the correct choice in the native picker is the obvious, singular one.
+Firefox has no per-tab screen capture and no "Chrome Tab" pane in the native share
+picker — `getDisplayMedia()` only offers windows and screens, and no WebExtension can
+add surfaces, previews, or pre-selection to that chrome-privileged UI. That gap is not
+fixable at the extension layer, and v3 does not attempt to (the in-page coach never
+touches the OS picker — it only ever renders a hint element inside the Meet page itself).
+TabRelay instead stages the environment (promote the tab you want into its own
+unmistakable window), confirms your choice with an honest confidence signal, and uses
+capabilities Chrome doesn't expose at all — `tabs.Tab.sharingState`, `sidebarAction`,
+`tabs.captureTab` under `activeTab` — to drive the cockpit, continuity, live swap, deck,
+coaching, and remote control off real, in-browser signals rather than guesswork.
 
-## Permissions (exactly three, zero `host_permissions`)
+## Permissions (three install-time + one host + one optional — frozen)
 
 | Permission | Why TabRelay needs it | What it does NOT grant |
 |---|---|---|
-| `activeTab` | Lets the launcher read the active tab's URL (to derive the per-origin memory key) and run the one-shot `document.title` prefix injection, both scoped to the tab the user just acted on. | No standing access to any page; no access to tabs the user hasn't just interacted with via the toolbar/keyboard command. |
-| `storage` | Persists `origins` (per-hostname remembered share shape) and `promotions` (the bookkeeping needed to reverse a tab→window promotion) in `storage.local`, since MV3 event pages can be unloaded at any time. | Nothing syncs; nothing leaves the device; `storage.sync` is never used. |
-| `scripting` | Runs the one-shot title-prefix/-restore script against the promoted tab (`browser.scripting.executeScript`), scoped by `activeTab` — no `host_permissions` needed for this. | No persistent content script, no `getDisplayMedia` wrapping, no ability to run on arbitrary pages. |
+| `activeTab` | Lets the launcher read the active tab's URL, run the one-shot `document.title` 🎯-prefix injection, and take the one-shot promote-time confidence snapshot (`tabs.captureTab`) — all scoped to the tab the user just acted on. | No standing access to any page; nothing beyond the tab the toolbar/keyboard command just touched; no *live* capture (see "Platform facts" below). |
+| `storage` | Persists `promotions`, `deck`, `snapshot`, and small session/settings/capability keys in `storage.local`, since MV3 event pages can be unloaded at any time. | Nothing syncs; nothing leaves the device; `storage.sync` is never used. |
+| `scripting` | Runs the one-shot title-prefix/-restore script against promoted/swapped tabs, the one-shot Stop-presenting click on a Meet tab, and (only once Enhanced Control is granted) the opt-in scroll/media-toggle/laser scripts against the hosted tab. | No persistent content script beyond the declared meet-coach one below; no ability to run on arbitrary pages without either `activeTab` or the Enhanced Control grant. |
+| `host_permissions: https://meet.google.com/*` | Makes a Meet tab's `url`/`lastAccessed` visible so TabRelay can find and pick "the meeting tab", authorises the one-shot Stop-presenting injection, and is the *same* origin the declared `content_scripts` picker-coach entry runs on (AC-321 — no new permission for coaching). | No access to any non-Meet origin. |
+| `optional_permissions: <all_urls>` ("Enhanced Control") | **Default OFF.** Runtime-requested from a cockpit button, with honest copy shown first. Once granted: unlocks scroll/media-toggle/laser (via `scripting`, scoped to the hosted tab only) and a live-refreshing confidence thumbnail (via `tabs.captureTab`). Revocable any time from Options; revoking immediately re-locks everything it unlocked. | Never requested at install; never silently re-requested; one consolidated grant, not one per feature. |
 
-**Deliberately excluded:** `host_permissions` (any origin), `tabs` (see Q3 below — dropped entirely once we confirmed `sharingState` doesn't require it), `webRequest`, `nativeMessaging`, and anything network-related. `commands` and `action` are manifest keys, not permissions — they never prompt.
+**The install-time set is mechanically frozen** — `test/manifest.test.js` asserts the
+manifest carries *exactly* `activeTab`, `storage`, `scripting`, and the single host
+permission above (AC-341), that `optional_permissions` is exactly `["<all_urls>"]` and
+nothing pre-grants it (AC-342), and that the command set stays within the suggested-key
+ceiling with no collisions (AC-343). No track in this build added, removed, or broadened
+the *install-time* surface.
 
-## Assumptions and verified platform facts
+## Platform facts pending live verification (read this before touching S2/S4/S5)
 
-The originating spec (`.spectra/changes/tabrelay-mvp-spec/spec.md`) flagged four load-bearing open questions (Q1–Q4). Post-spec research against primary sources (MDN/Firefox source, 2026-07-03) resolved all four; they **override** the spec's tentative framing and drove the implementation below.
+Five assumptions gate design branches in this build and **could not be live-smoked**
+(no real Firefox + real Meet call available in this headless session):
 
-1. **Q1 — CONFIRMED.** `browser.windows.create({tabId, type:"popup"})` adopts an existing tab into a chrome-stripped window (no tab strip, no address bar — the OS titlebar remains). It must never be combined with `url` or `allowScriptsToClose`, and incognito/`cookieStoreId` must match. `background.js#promoteTab` feature-detects this and falls back to `type:"normal"` if `windows.create` throws (R1 mitigation — e.g. a private-window / cookieStoreId mismatch on older Firefox).
-2. **Q2 — REFUTED (ordering constraint).** The `activeTab` grant does **not** survive tab adoption into the new window — it's keyed to the pre-move native tab element, and nothing copies it to the new wrapper. Consequence: `promoteTab` reads `tab.url` and runs the title-prefix `scripting.executeScript` **before** calling `windows.create`, synchronously in the same handler. Title restoration on demotion is therefore **best-effort only** (see "Honest limitations" below) — we do not escalate to `host_permissions` to fix this.
-3. **Q3 — CONFIRMED, permission dropped.** `tabs.Tab.sharingState` is readable with **no permission at all** — it flows through `tabs.query()` results and `tabs.onUpdated` unconditionally. Only `url`/`title`/`favIconUrl` are gated behind the `tabs` permission. Final permission set is therefore `activeTab` + `storage` + `scripting` — no `tabs`. Consequence: the HUD cannot show the capturing tab's title; it shows "a tab is sharing" plus a jump-to-tab button. That is an accepted MVP tradeoff, not a bug.
-4. **Q4 — CONFIRMED, fidelity upgrade.** `sharingState.screen` is `"Screen" | "Window" | "Application"` (or `undefined`); `camera`/`microphone` are booleans. `tabs.onUpdated` supports a `properties: ["sharingState"]` filter in Firefox (valid despite MDN omitting it from the docs) — `background.js` feature-detects this and falls back to an unfiltered listener if registration throws. **Caveat:** `sharingState` is Firefox-only and no longer documented on MDN; every accessor in `extension/lib/sharing.js` is absence-tolerant (optional chaining, never throws) so a future Firefox change degrades gracefully instead of crashing the event page.
+- **PF-2** (carried from v2) — `tabs.move()` can move a tab into a window created via
+  `windows.create({tabId, type:"popup"})`.
+- **PF-3** (carried from v2) — a Gecko *window* capture continues to show whatever is
+  currently the *active* tab of that captured window. This is the entire premise of both
+  v2's swap **and** v3's deck cycling (Track 4) having any value.
+- **PF-5** — `tabs.captureTab(activeTabId)` succeeds under the `activeTab` grant at the
+  present/stage gesture, before the tab is adopted into the stripped window.
+- **PF-6** — `sidebarAction.open()` works when called from the popup's Present/Stage
+  click handler, and the panel persists across tab switches / survives blur for the rest
+  of the call.
+- **PF-7** — a `type:"popup"` promoted window cannot host a sidebar (this is *assumed
+  true* and drives the design — the cockpit always opens in the normal meeting/origin
+  window, never the promoted one; a live smoke should simply confirm this rather than
+  discover it's false).
 
-Other documented simplifications:
+**Confirmed live (2026-07-06, real Firefox + real Meet call):**
 
-- **Origin key = plain hostname, not eTLD+1.** `extension/lib/origin.js` keys per-origin memory by `new URL(tab.url).hostname` (e.g. `meet.google.com`), not a public-suffix-aware registrable domain. We deliberately avoid vendoring a public-suffix-list dependency to keep the extension dependency-free and the permission surface minimal. Consequence: `app.example.com` and `beta.example.com` are treated as distinct origins. The named meeting targets (meet.google.com, `*.zoom.us`, teams.microsoft.com) each expose one stable hostname for the actual call UI, so this does not degrade the primary use case.
-- **Shape enum has no dedicated camera/mic-only bucket.** The spec's 3-value enum (`tab-promoted-window | window | screen`) has no slot for "camera/mic only, no screen surface." `extension/lib/shape.js#deriveShape` collapses that case into `"window"` (documented, tested).
-- **MV3 background is an event page, not a service worker.** `manifest.json` uses `"background": {"scripts": ["background.js"], "type": "module"}` (Firefox's ES-module background scripts, requiring Firefox 112+ — see `strict_min_version` below). This lets `background.js`, `popup/popup.js`, `options/options.js`, and the Node test suite all `import` the exact same `extension/lib/*.js` files with **no bundler**.
-- **`strict_min_version: "112.0"`.** Firefox 112 is the actual minimum for ES-module background scripts (`background.type`), which this extension unconditionally relies on. `commands.openShortcutSettings()` (used by the Options page's "Open shortcut settings" button) additionally requires Firefox 137+; that call is feature-detected (`typeof browser.commands.openShortcutSettings === 'function'`) with a plain-text fallback ("go to about:addons…"), so it degrades gracefully on 112–136 rather than raising the floor for the whole extension over one convenience button. `npx web-ext lint` flags this API gap as two `INCOMPATIBLE_API` warnings — justified, not fixed, for that reason.
+- **New platform fact (previously undocumented):** `tabs.Tab.sharingState.screen` lands on
+  the tab that *calls* `getDisplayMedia()` — the Meet tab — never on the passively
+  captured/hosted content tab. This broke every liveness guard that keyed on the hosted
+  tab's id and is now codified in `extension/lib/liveShare.js`, the single source of
+  truth for share-liveness attribution (see `test/liveShare.test.js`'s consistency
+  matrix). Adjacent to, but distinct from, PF-3.
+- **PF-6 confirmed:** the sidebar opens from the popup's Present/Stage gesture and
+  persists across tab switches for the duration of the call (the cockpit was used
+  throughout a live share).
+- Present-to-meeting, sidebar-present target selection, remote-control base tier
+  (reload/back/forward/zoom), and stop-presenting were all verified working live in the
+  same session. PF-2, PF-3, and PF-5 remain formally pending below.
 
-## The toolbar-click / HUD-popup conflict — resolved
+**What the code does about each, today:**
 
-The spec called out a real UX conflict: `action.onClicked` (toolbar launcher) and `default_popup` (HUD) both want the same toolbar icon click. TabRelay resolves it by **dynamically switching the popup based on live sharing state** (`background.js#refreshBadgeAndPopup`):
+- **PF-2** has a live runtime fallback, coded and unit-tested (see
+  `test/background.integration.test.js`, "swap failure leaves state intact" / "swap
+  failure flashes honest notice" / the R1/PF-2 fallback tests, and the same mechanics
+  reused verbatim by deck cycling — "deck cycle failure leaves deck intact"): if
+  `tabs.move` throws, nothing is silently pretended — storage stays untouched, the badge
+  flashes an honest failure, and `capabilities.swapIntoPopupWindow=false` teaches every
+  *future* promotion to request a `type:"normal"` window directly.
+- **PF-3** has no code-level mitigation, because it can't — it's a Gecko rendering fact.
+  `swapShare` (one function, `extension/background.js`) is the *only* place both v2's
+  swap and v3's deck cycling (`deckCycle`, which calls `swapShare` directly) live — the
+  documented fallback (R2/AC-315) is "stage next + guidance to re-pick," which only means
+  changing what happens inside that one function. A `capabilities.windowCaptureFollowsActiveTab`
+  flag (default true) already exists; when false, `deckCycle` refuses to cycle at all
+  (rather than risk silently showing viewers the wrong tab) and `lib/hud.js` surfaces the
+  degradation notice in the deck strip (AC-315) — the flag and the notice plumbing are the
+  "cheap to flip" mechanism; nothing about how it gets set to `false` requires code
+  changes once a live smoke actually disproves PF-3.
+- **PF-5** has an explicit, tested fallback (AC-325): if `tabs.captureTab` throws or
+  returns nothing, the confidence card falls back to title + favicon — read from the same
+  tab object, under the same grant — and never renders a fake thumbnail.
+- **PF-6** has an explicit, tested fallback (AC-307): if `sidebarAction.open()` throws,
+  `cockpitNudge` is recorded and a badge nudge appears; the popup itself gains an "Open
+  cockpit" button so the user can retry manually. The cockpit becomes popup-only for that
+  session rather than silently failing to appear.
+- **PF-7** requires no fallback (it drives the design, not a fallback path) — but a live
+  smoke should still confirm a promoted popup-type window genuinely can't host a sidebar,
+  since `openCockpitSidebar` is only ever called with the *meeting/origin* window's id
+  (never the promoted one) specifically because PF-7 is assumed true.
 
-- **Nothing sharing:** no popup is set → clicking the toolbar icon fires `action.onClicked` directly → runs the identical Fast Share launcher path as the keyboard command (AC-A3 toolbar/keyboard parity, literally).
-- **Something sharing:** the popup is set to `popup/popup.html` → clicking the toolbar icon opens the HUD (AC-C2), which itself contains no separate Fast Share button (there is nothing useful to fast-share into while already sharing).
+**Status: PENDING operator verification.** The dated checklist below records PF-2,
+PF-3, PF-5, PF-6, and PF-7 (AC-351) as unchecked until someone runs this against a real
+Firefox + a real Meet call. Do not treat Tracks S1/S2/S4 as *verified* (only as
+*implemented-to-spec*) until they are.
 
-This was chosen over the spec's other named option ("always open the popup; launcher is the popup's primary button + the keyboard command") because it gives a literal, no-extra-click toolbar launcher parity with the keyboard shortcut, while still surfacing the HUD at the one moment it matters (while sharing) — the natural real-world case where you'd want to check state.
+## State shape (`storage.local`)
 
-**CF-2 addendum (2026-07-03):** the initial build stored the AC-A2 one-line "why promotion was skipped" reason (`lastNotice`) and rendered it only in the idle HUD popup — but that popup is exactly the thing the toolbar-click/popup design above keeps unset while idle, so the reason was unreachable from the toolbar in normal use. Fixed by surfacing the reason directly on the action button instead, with **no new permission** (no `notifications`, no `alarms`): `background.js#flashNotice` sets a temporary badge marker (`"!"`) and an `action.setTitle` tooltip carrying the reason, then reverts to the *real* steady state after a short flash window (`NOTICE_FLASH_MS`, 8s) by re-running the same `refreshBadgeAndPopup()` logic that normally drives the badge — never a hardcoded "blank" revert. That matters because a skip can happen while a *different* tab is actively sharing (e.g. the keyboard shortcut pressed on the meeting tab itself, or on a pinned tab, while the LIVE badge should stay up) — the revert always recomputes from live state, so it restores "LIVE" in that case instead of clobbering it. If the event page is suspended before the flash's `setTimeout` fires, the next wake's `reconcileOnWake()` recomputes the same correct steady state anyway (an existing safety net), so no `alarms` permission is needed for reliability either. The idle popup still renders `lastNotice` as a secondary, best-effort channel for the rare case it is reached directly (e.g. via `about:debugging` inspection).
+```json
+{
+  "promotions": {
+    "<windowId>": {
+      "hostedTabId": 12,
+      "originWindowId": 3,
+      "originIndex": 1,
+      "originalTitle": "My Deck",
+      "swappedOut": [
+        { "tabId": 7, "originWindowId": 2, "originIndex": 0, "originalTitle": "Notes" }
+      ]
+    }
+  },
+  "presentSession": { "hostedWindowId": 500, "meetingTabId": 12, "ts": 1735900000000 },
+  "lastNotice": { "reason": "…", "ts": 1735900000000 },
+  "settings": { "autoReturnToMeeting": true },
+  "capabilities": { "swapIntoPopupWindow": true, "windowCaptureFollowsActiveTab": true },
+  "cockpitNudge": false,
+  "deck": { "entries": [ { "tabId": 12, "title": "My Deck", "favIconUrl": null, "originWindowId": 3, "originIndex": 1 } ], "hostedIndex": 0 },
+  "snapshot": { "dataUrl": "data:image/jpeg;base64,…", "title": "My Deck", "favIconUrl": null, "ts": 1735900000000 },
+  "enhancedControl": false
+}
+```
 
-## Privacy stance
-
-- **No network requests anywhere in this codebase.** Grep-able fact: there is no `fetch`, `XMLHttpRequest`, or `navigator.sendBeacon` call anywhere under `extension/`.
-- **No `host_permissions`, no telemetry, no analytics, no third-party libraries.**
-- **Everything lives in `storage.local`,** shaped as:
-  ```json
-  {
-    "origins": { "<hostname>": { "shape": "tab-promoted-window|window|screen", "observedKind": "Screen|Window|Application|null", "lastUsed": 1735900000000 } },
-    "promotions": { "<windowId>": { "tabId": 12, "originWindowId": 3, "originIndex": 1, "originalTitle": "…" } },
-    "pendingLaunch": { "hostname": "...", "tabId": 12, "ts": 1735900000000 } | null,
-    "lastNotice": { "reason": "...", "ts": 1735900000000 } | null
-  }
-  ```
-  `origins`/`promotions` are the two keys named in the spec's state model; `pendingLaunch`/`lastNotice` are small operational bookkeeping (attributing an eventual share to the launch that triggered it, and surfacing the AC-A2 one-line reason) — never URLs, page content, or identifiers.
-- **User-clearable.** Options → "Clear remembered origins" wipes the `origins` map immediately. Uninstalling the extension removes everything (`storage.local` is extension-scoped).
-
-## Honest-stop limitation (AC-C4)
-
-This is a **zero-injection MVP by design** — TabRelay never wraps `getDisplayMedia` and never holds a MediaStreamTrack handle, so it has no way to end an active capture programmatically. The HUD's "Stop sharing" button **focuses the capturing tab** and its copy states plainly that you must use Firefox's own sharing indicator (the icon in the tab bar / toolbar) or the meeting app's own control to actually stop. A true in-extension stop is a named Phase 2 candidate (`P2-1`, content-script `getDisplayMedia` wrapping, per-origin opt-in with `host_permissions`) — explicitly out of scope here.
-
-Title restoration after demotion has the same shape of limitation (see Q2 above): it's attempted best-effort via `scripting.executeScript`, but since `activeTab` typically will not have survived the earlier promotion and the promoted popup window has no toolbar/action button to refresh the grant, it may silently no-op. Most single-page apps re-title themselves on their own anyway; the lone popup window is distinct on its own regardless of title-prefix success (AC-B3 graceful degradation).
+- `promotions` — unchanged from v2 (see the module docs in `extension/lib/promotions.js`).
+- `presentSession` / `settings` / `capabilities.swapIntoPopupWindow` — unchanged from v2.
+- `capabilities.windowCaptureFollowsActiveTab` — the PF-3 fact, same "cheap to flip" shape
+  as `swapIntoPopupWindow`.
+- `cockpitNudge` — AC-307's PF-6-false fallback flag.
+- `deck` — Track 2's ordered share deck (`extension/lib/deck.js`); `hostedIndex` points at
+  whichever entry is currently the live, hosted tab. `null` until the first tab is added.
+- `snapshot` — Track 3's one-shot, promote-time confidence capture; `null` until the first
+  promotion in a session.
+- `enhancedControl` — mirrors whether the optional `<all_urls>` grant is currently held;
+  kept in sync by `permissions.onAdded`/`onRemoved` listeners (never assumed).
+- **No `origins` key** (v1's per-origin share-shape memory, retired in v2 — still true; a
+  wake migration drops a leftover key from a v1 install).
 
 ## Layout
 
 ```
 extension/
-  manifest.json          MV3 manifest — permissions, background, action, commands, options_ui
-  background.js           thin browser.* wiring (imports extension/lib/*)
+  manifest.json          MV3 manifest — permissions/optional_permissions, background,
+                          action, sidebar_action, content_scripts, commands, options_ui
+  background.js           thin browser.* wiring (imports extension/lib/*) — the orchestrator:
+                           presentToMeeting, swapShare, deckCycle, runRemoteAction,
+                           refreshLiveThumbnail, buildCoachHint, share-end continuity
   lib/                    pure, unit-tested decision logic (no browser.* calls)
-    origin.js              hostname derivation
-    promotability.js       "can this tab be promoted?" rules (AC-A1/AC-A2)
-    launcher.js            promote-vs-direct decision (AC-A1/AC-A2/AC-B1/AC-B2)
-    shape.js                per-origin shape memory + derivation from sharingState
-    promotions.js           promotion-map bookkeeping/reconciliation (AC-C3)
-    sharing.js              sharingState predicates/formatting (AC-C1/AC-C2)
-    state.js                storage.local default shape + merge helper
-  popup/                  HUD popup (badge companion) — popup.html/js/css
-  options/                tiny options surface — remap shortcut, clear memory
+    origin.js               hostname derivation
+    promotability.js        "can this tab be promoted?" rules
+    meeting.js               known meeting hosts + pickMeetingTab(candidates)
+    launcher.js              the decision table: present / swap / guidance / focus-existing / stage-only
+    promotions.js            promotion-map bookkeeping, live-share lookup, swap/restore helpers
+    meet-present.js          the honest Stop-presenting injection (Meet only)
+    sharing.js               sharingState predicates/formatting
+    state.js                 storage.local default shape + merge helper
+    hud.js                   pure view-model for BOTH the popup and the sidebar (surface argument)
+    deck.js                  Track 2: ordered share-deck ops (add/next/prev/reconcile)
+    remote.js                Track 4: remote-control tier decisions + the Enhanced-Control capture gate
+    coach.js                 Track 3: the canonical, tested twin of the shipped picker-coach logic
+  content/
+    meet-coach.js            declared content script (existing meet.google.com host, AC-321) — a
+                             small, self-contained classic script (no imports — see its header)
+  popup/                  the transient quick-launcher popup — popup.html/js/css
+  sidebar/                the persistent live cockpit — sidebar.html/js/css (NEW, v3)
+  options/                remap shortcuts, auto-return toggle, Enhanced Control status/revoke
   icons/                  placeholder SVG icons (16/32/48/128)
 package.json              devDependency: web-ext only
 test/                     node:test suite (zero extra deps)
@@ -104,30 +225,192 @@ npm run build          # npx web-ext build --source-dir extension  (produces a .
 
 ### Test strategy
 
-- `extension/lib/*.js` is pure (no `browser.*` calls) and exhaustively unit-tested in `test/*.test.js` — origin-key derivation, promotability rules, the promote-vs-direct launch decision, shape recording/derivation, and promotion-map reconciliation.
-- `test/background.integration.test.js` exercises `background.js` itself against a small hand-rolled `browser.*` mock (no extra dependency) for the primary end-to-end flow: Fast Share promotes a viable tab → `sharingState` going active records the staged shape and flips the badge → `sharingState` going inactive auto-demotes (tab restored, popup window closed, no orphaned bookkeeping) → wake-time reconciliation drops any stale promotion pointing at a window that no longer exists.
-- Everything else (the real native share picker, real window chrome, real Firefox commands/shortcuts UI) is out of scope for automated testing — see "Manual smoke test" below.
+- `extension/lib/*.js` is pure (no `browser.*` calls) and exhaustively unit-tested —
+  hostname derivation, promotability rules, meeting-host detection + `pickMeetingTab`,
+  the full launch decision table, promotion/swap/restore bookkeeping, sharingState
+  predicates, the share deck (`lib/deck.js`), the remote-control tier decisions +
+  Enhanced-Control capture gate (`lib/remote.js`), the picker-coach detect/render/hint
+  logic (`lib/coach.js`), the shared popup+sidebar view-model (`lib/hud.js`), and the
+  default storage shape.
+- `test/background.integration.test.js` exercises `background.js` itself against a
+  hand-rolled `browser.*` mock (extended for v3 with `sidebarAction.open`,
+  `tabs.captureTab`, `tabs.reload/goBack/goForward/getZoom/setZoom`, and
+  `permissions.request/contains/onAdded/onRemoved`) for every end-to-end flow: present-
+  to-meeting (+ the same-gesture sidebar open, AC-303/306), stage-only, meeting-host
+  guidance, live share-swap (success and the PF-2 failure branch), deck-next/deck-prev
+  cycling (success and failure), share-end multi-restore + return-to-meeting, the
+  PF-6-false cockpit-nudge fallback, the promote-time confidence snapshot (success and
+  PF-5-false fallback), the coach hint composition, base and Enhanced-Control remote
+  actions, the Enhanced Control grant/revoke lifecycle, the legacy-`origins` migration,
+  orphan/deck reconciliation, and the honest Stop-presenting injection.
+- `test/manifest.test.js` mechanically freezes the install-time permission surface and
+  checks the new `sidebar_action`/`content_scripts`/`optional_permissions`/`commands` keys.
+- Everything else (the real native share picker, real window/capture chrome, real
+  sidebar persistence, real `tabs.captureTab` image data, real Firefox
+  commands/shortcuts/permission-prompt UI, and — critically — the five platform facts
+  above) is out of scope for automated testing. See the smoke checklist below.
 
-## Manual smoke test (for the human / checker)
+## Manual smoke checklist — PF-2/PF-3/PF-5/PF-6/PF-7 + the story flows
 
-TabRelay claims no AMO signing and no live-browser E2E automation — the following is a manual checklist to run in an actual Firefox instance (`npm start` launches one via `web-ext run`):
+**Status as of 2026-07-06: PENDING operator verification.** This maker build only
+self-verifies via `npm test` (170 passing) + `npx web-ext lint --source-dir extension`
+(0 errors — see "Open items for the checker" for the justified warnings/notice) +
+`npx web-ext build` (clean). No real Firefox instance with a real Google Meet call was
+available in this session, so every row below is unchecked. **Run this against a real
+`about:debugging` temporary install and a real Meet call before treating S1 (sidebar),
+S2 (coaching/snapshot), or S4 (deck) as verified**, and update this section in place with
+the dated, observed result of each row (check the box, note what actually happened, keep
+the date).
 
-1. **AC-A1 / AC-A3** — On a normal page (e.g. `https://meet.google.com`), press the toolbar icon (nothing sharing yet) and separately the `Ctrl+Alt+S` shortcut on another normal tab: both should promote the tab into its own chrome-stripped window.
-2. **AC-A2** — Try Fast Share on a pinned tab, an `about:` page, and (while another tab is sharing) the tab that is itself sharing: each should skip promotion and merely focus that tab.
-3. **AC-B1/AC-B2** — Complete a real share (open the native picker via the site's own "Share screen" button and pick the promoted window), let it run a few seconds, stop it, then run Fast Share again on the same origin: it should auto-promote again (shape remembered as `tab-promoted-window`).
-4. **AC-B3** — With a tab promoted, open the native picker and confirm the promoted window is visually unambiguous (lone popup, `🎯 SHARING — …` title prefix).
-5. **AC-C1** — Watch the toolbar badge flip to "LIVE" within about one event once a real share starts, and clear once it stops.
-6. **AC-C2/AC-C4** — Open the popup while sharing: confirm "Return to capturing tab", "Restore promoted tab" (if applicable), and "Stop sharing" (focuses the tab; copy explains you must use Firefox's own indicator).
-7. **AC-C3** — Close the promoted popup window directly (not via Restore) and confirm no residual entry lingers (Options page "Clear remembered origins" area is for `origins`, but you can also inspect `about:debugging` → Inspect → storage.local to confirm `promotions` is empty after reconciliation).
-8. Confirm `about:addons` → TabRelay → Permissions shows exactly: "Access browser tab used" (activeTab), "Input data to the clipboard"-style storage note, and no host access line.
+Run PF-2, PF-3, PF-5, PF-6, and PF-7 **first** — S4 (deck) is gated by PF-2/PF-3, and S1's
+core value proposition (a *persistent* cockpit) is gated by PF-6/PF-7.
 
-## Deviations from the spec (with rationale)
+### Platform facts (v2, carried)
 
-- Q1–Q4 resolutions above override the spec's tentative "open questions" framing — they are settled facts as of 2026-07-03, not assumptions to re-litigate.
-- The `tabs` permission named as "recommended, droppable" in the spec's permission table is **dropped entirely** (not shipped as an optional/toggleable extra), since Q3 confirmed `sharingState` needs no permission at all — there is nothing left for a `tabs`-permission toggle to unlock beyond tab titles, which the MVP explicitly does without (per Q3's accepted tradeoff). The spec's mention of an options-page "toggle the tabs permission" is therefore omitted from `options/`.
-- `strict_min_version` is `112.0`, not left unset/lower, because the extension unconditionally depends on ES-module background scripts (see above) — this is a correctness fix, not a scope change.
+- [ ] **PF-1** — `windows.create({tabId, type:"popup", focused:false})` reliably leaves
+      focus where it was. *(TabRelay never relies on it — every promotion explicitly
+      refocuses afterwards instead. Confirm this workaround is unnecessary-but-harmless.)*
+- [ ] **PF-2** — `tabs.move()` succeeds moving a second tab into an already-adopted
+      `type:"popup"` window. Steps: present a tab to a meeting, let the native picker
+      capture the 🎯 window, then trigger the shortcut (or the cockpit's Swap button) on a
+      different tab. Observed result: _____________________________________________
+- [ ] **PF-3** — with a Window capture of the 🎯 window active, switching the active tab
+      inside that window (via swap or deck-next/prev) changes what viewers see, live,
+      without re-picking. Observed result: _____________________________________________
+- [ ] **PF-4** — the keyboard shortcut invocation itself counts as user interaction
+      granting `activeTab` (title-prefix injection works on the shortcut path too, not
+      just the popup-button path). Observed result: _____________________________
+
+### Platform facts (v3, new)
+
+- [ ] **PF-5** — `tabs.captureTab(activeTabId)` succeeds at the present/stage gesture,
+      before the tab is adopted into the promoted window, and returns a real image data
+      URL. Steps: Fast Share a normal content tab, immediately inspect the cockpit's
+      confidence card. Observed result: _____________________________________________
+- [ ] **PF-6** — `sidebarAction.open()` succeeds when called from the popup's
+      Present/Stage click, and the panel persists when you switch tabs/windows or the
+      popup itself closes. Steps: click Present/Stage, switch to an unrelated tab, confirm
+      the sidebar is still open and current. Observed result: ___________________________
+- [ ] **PF-7** — a promoted `type:"popup"` window cannot host a `sidebarAction` panel (no
+      sidebar toggle/affordance available while that window is focused). Observed result:
+      _____________________________________________
+
+### Story flows
+
+- [ ] **S1 presenter sidebar cockpit** — Present/Stage opens the sidebar in the *meeting*
+      window (never the promoted popup-type window); the cockpit shows live status, Stop,
+      Swap, Restore, deck strip, and remote-control row; closing the sidebar and clicking
+      Present/Stage again on the same live share does *not* create a duplicate; if the
+      sidebar fails to open, the popup's "Open cockpit" nudge button appears and retries.
+- [ ] **S2 picker coaching + confidence snapshot** — clicking Meet's own "Present now"
+      shows the in-page coach hint naming the 🎯-marked window; the cockpit's confidence
+      card shows the promote-time snapshot labelled "staged at share start" (never "live");
+      break `tabs.captureTab` (or note if it's simply unavailable) and confirm the card
+      falls back to title+favicon, never a fake image.
+- [ ] **S3 presenter continuity** — unchanged from v2: stop the share (Meet's own control,
+      the cockpit's Stop button, then separately just closing the 🎯 window) and confirm
+      every touched tab (including any deck entries) restores and focus lands back in the
+      meeting tab each time.
+- [ ] **S4 share deck** — register 2–3 tabs into the deck from the cockpit; deck-next and
+      deck-prev (both the keyboard shortcuts and the cockpit buttons) visibly cycle which
+      tab is shared, viewers' picture changes live, and every previously-hosted tab ends
+      up back home when the share ends.
+- [ ] **S5 remote control** — with a live share: reload/back/forward/zoom on the shared
+      tab work with no permission prompt; the opt-in row shows locked scroll/media/laser
+      controls with honest copy; click "Turn on Enhanced Control", confirm Firefox's own
+      permission prompt appears (for `<all_urls>`) and, once granted, scroll/media/laser
+      work and the confidence thumbnail starts refreshing live; revoke from Options and
+      confirm the controls immediately re-lock and no further capture happens.
+
+## Honest-stop limitation (carried from v1/v2)
+
+TabRelay never wraps `getDisplayMedia` and never holds a MediaStreamTrack handle, so it
+cannot end a capture directly. It ends it *indirectly* on **Google Meet only**: the
+cockpit's Stop button injects a one-shot click of Meet's own stop control
+(`extension/lib/meet-present.js#stopPresentingInPage`). This pokes Meet's live,
+localized, obfuscated DOM, so it fails *honestly* — if it can't find the control it
+returns `{clicked:false}` and the popup/sidebar show the manual-stop fallback hint instead
+of silently doing nothing. On any non-Meet site there is still no in-extension stop.
+
+Title restoration after demotion/restore has the same shape of limitation: it's
+attempted best-effort via `scripting.executeScript`, but `activeTab` typically will not
+have survived the earlier tab move, so it may silently no-op. Most single-page apps
+re-title themselves anyway.
+
+## Privacy stance
+
+- **No network requests anywhere in this codebase.** Grep-able fact: there is no
+  `fetch`, `XMLHttpRequest`, or `navigator.sendBeacon` call anywhere under `extension/`.
+- **Install-time access is exactly `activeTab`/`storage`/`scripting` + one host
+  permission — `https://meet.google.com/*`.** No telemetry, analytics, or third-party
+  libraries.
+- **The one optional permission (`<all_urls>`, "Enhanced Control") is off by default,
+  requested at runtime from a cockpit button with honest copy, and revocable any time**
+  from Options — revoking immediately stops all capture/scripting it unlocked (AC-335).
+  It is never requested silently, never pre-granted, and never split into multiple
+  smaller asks that would re-prompt more often (see "Deviations" below for why `<all_urls>`
+  specifically, not a per-origin ask).
+- **Everything lives in `storage.local`** (see "State shape" above) — never page content
+  beyond a bounded snapshot data-URL captured under an explicit grant, favicon/title
+  strings, or identifiers.
+- **User-clearable.** Uninstalling the extension removes everything (`storage.local` is
+  extension-scoped, and any optional permission grant is revoked automatically on
+  uninstall by Firefox itself).
+
+## Deviations from the plan (with rationale)
+
+- **v1's per-origin share-shape memory is retired, not iterated on** (carried from v2,
+  AC-241/242) — see the module's own removal history; still true in v3.
+- **PF-2/PF-3/PF-5/PF-6/PF-7 could not be live-verified in this session** (see the
+  dedicated section above) — every track is implemented to the plan's primary branch with
+  a documented, unit-tested fallback (or, for PF-7, a design that assumes it and needs no
+  fallback). The smoke checklist above is marked PENDING rather than fabricating a result.
+- **The declared content script (`content/meet-coach.js`) intentionally duplicates a small
+  amount of logic that also has a canonical, unit-tested twin in `lib/coach.js`.** A
+  content script is injected by Firefox as a plain classic script, not an ES module —
+  shipping the file with top-level `export`/`import` (as `lib/coach.js` uses for
+  testability) would be a hard `SyntaxError` the moment Firefox tried to load it on
+  `meet.google.com`. This mirrors `lib/meet-present.js`'s pre-existing "self-contained,
+  no imports" contract for injected functions, extended to a declared content script. The
+  duplicated surface is deliberately kept tiny (detect a "Present now" affordance, render/
+  clear a hint element) to keep the two easy to keep in sync.
+- **`tabs.captureTab` cannot power a live-refreshing thumbnail on the frozen surface** —
+  stated plainly rather than hidden: it needs either `<all_urls>` or an `activeTab` grant
+  on that specific tab at call time, and by cockpit-open time neither holds (the tab has
+  already been adopted into the promoted window, and opening the cockpit is not itself a
+  gesture on that tab). The one-shot promote-time snapshot works precisely because it runs
+  synchronously, still under `activeTab`, in the exact same handler that already does the
+  title-prefix injection — before `windows.create` ever runs. Live refresh is offered only
+  once Enhanced Control supplies the `<all_urls>` a continuous `captureTab` needs.
+- **Enhanced Control is one consolidated `<all_urls>` grant, not a per-feature or
+  per-origin ask.** A scoped `permissions.request({origins:[hostedOrigin]})` was
+  considered and rejected: the share deck routinely hosts different-origin tabs, so a
+  per-origin optional permission would re-prompt on every new origin cycled into the
+  share — training users to click through permission dialogs, which is a worse privacy
+  outcome than one clearly-explained, revocable, broad grant requested once.
+- **`swappedOut` restores are intentionally redundant** (carried from v2) — belt-and-
+  suspenders, not a correctness requirement; still true with deck cycling reusing the same
+  path.
+- **`strict_min_version` stays `112.0`** (unchanged) — the extension unconditionally
+  depends on ES-module background scripts (event pages), a correctness floor, not a scope
+  change. `sidebar_action`/`content_scripts`/`optional_permissions` are all supported at
+  112.0; only `commands.openShortcutSettings` (137+, feature-detected) needs a newer
+  Firefox, and only for that one convenience button.
 
 ## Open items for the checker
 
-- `npx web-ext lint --source-dir extension` currently reports 2 warnings (`INCOMPATIBLE_API` for `commands.openShortcutSettings`, feature-detected/degraded) and 1 notice (`MISSING_DATA_COLLECTION_PERMISSIONS` — the manifest key is still schema-reserved for future use; adding it today is itself a linter error, so it is intentionally left out until Firefox actually allows it). Both are justified above rather than fixed.
-- All acceptance checks are `verify_method: manual` in `change.json`; this maker build only self-verifies via `npm test` + `npm run lint`. A human (or the ESL checker) should run the manual smoke test above in a real Firefox profile before promoting this change past `in_progress`.
+- `npx web-ext lint --source-dir extension` reports 0 errors, 3 warnings, 1 notice:
+  - `INCOMPATIBLE_API` ×2 for `commands.openShortcutSettings` (feature-detected/degraded
+    in `options/options.js`, carried from v2) — justified, not fixed.
+  - `ANDROID_INCOMPATIBLE_API` for `permissions.request` in `sidebar/sidebar.js` — Firefox
+    for Android has no `sidebarAction` surface at all, so a cockpit-centric build is not
+    meaningfully Android-targetable regardless of this one API; not fixed, since the
+    sidebar (not this one call) is the actual Android gap, and there is no scope in this
+    plan for an Android-specific degraded experience.
+  - `MISSING_DATA_COLLECTION_PERMISSIONS` notice — the manifest key is schema-reserved for
+    future use; adding it today is itself flagged, so it's intentionally left out until
+    Firefox actually requires it (carried from v2).
+- The PF-2/PF-3/PF-5/PF-6/PF-7 + story-flow checklist above is **PENDING** — a human (or
+  the ESL checker) must run it in a real Firefox profile against a real Meet call before
+  this build, and specifically Tracks S1/S2/S4, are treated as verified rather than
+  implemented-to-spec.

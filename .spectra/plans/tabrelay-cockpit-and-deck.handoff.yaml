@@ -1,0 +1,47 @@
+plan: tabrelay-cockpit-and-deck
+eidolon: ramza
+executor: vivi
+tier: full
+status: REFINED_READY_FOR_ASSEMBLE   # critic APPROVE-WITH-CHANGES cleared; findings 1-6 resolved in refine cycle 1
+builds_on: tabrelay-meeting-redesign
+spec: .spectra/plans/tabrelay-cockpit-and-deck.md
+acceptance: .spectra/plans/tabrelay-cockpit-and-deck.acceptance.md
+acceptance_sha256: f1cb06cf520f02bad5e6932e8c869144f6f9039ed9276ed6352a25f27f4e7240
+state: .spectra/plans/tabrelay-cockpit-and-deck.state.json
+confidence: { total: 81.5, verdict: VALIDATE }
+complexity: { total: 11, verdict: human_loop }
+selected_hypothesis: hyp-B-two-tier-consolidated-optin  # 83.5 solid
+scope_globs:
+  - "extension/*"
+  - "extension/lib/*"
+  - "extension/popup/*"
+  - "extension/sidebar/*"
+  - "extension/content/*"
+  - "extension/options/*"
+  - "extension/icons/*"
+  - "test/*"
+  - "README.md"
+install_time_permission_freeze: [activeTab, storage, scripting, "host https://meet.google.com/*"]  # UNCHANGED (AC-341)
+new_manifest_keys:
+  sidebar_action: "cockpit panel (Firefox-only; AC-301)"
+  content_scripts: "meet.google.com coach — uses EXISTING host permission, no new perm (AC-321)"
+  optional_permissions: ["<all_urls>"]   # Enhanced Control, default-off, runtime-requested (AC-342/333); COMMITTED to <all_urls> (scoped per-origin rejected: re-prompts every deck-cycle to a new origin)
+  commands: "+deck-next, +deck-prev (3 suggested keys total, no fast-share collision; AC-343)"
+track_order: [S1, S2, S3-pf-gate, S4, S5, S6]
+tracks:
+  S1: { name: presenter sidebar cockpit, timebox: 3d, risk: P0, acs: [AC-301, AC-302, AC-303, AC-304, AC-305, AC-306, AC-307, AC-341, AC-343], pf_dependency: [PF-6, PF-7] }
+  S2: { name: picker coaching + confidence snapshot, timebox: 3d, risk: P0, acs: [AC-321, AC-322, AC-323, AC-324, AC-325, AC-327], pf_dependency: [PF-5] }
+  S3: { name: live smoke PF gate, timebox: 1d, risk: P0, acs: [AC-351-partial], verifies: [PF-2, PF-3, PF-5, PF-6, PF-7], gates: [S4, S5] }
+  S4: { name: share deck, timebox: 3d, risk: P0, acs: [AC-311, AC-312, AC-313, AC-314, AC-315, AC-316], pf_dependency: [PF-2, PF-3] }
+  S5: { name: remote tab control (base + opt-in), timebox: 3d, risk: P1, acs: [AC-331, AC-332, AC-333, AC-334, AC-335, AC-342], pf_dependency: none, note: "base reload/goBack/goForward/setZoom are documented no-permission APIs (MDN, verified 2026-07-06); PF-8 dropped from facts-to-verify" }
+  S6: { name: live smoke full pass, timebox: 1d, risk: P1, acs: [AC-351] }
+key_verdicts:
+  popup_vs_sidebar: "keep both; popup=transient launcher, sidebar=persistent cockpit; one buildHudModel(surface) source; sidebar opened from popup gesture (AC-303); cockpit lives in the NORMAL meeting window (promoted popup-window can't host a sidebar, PF-7/AC-306)"
+  captureTab_permission: "LIVE thumbnail NOT possible on frozen surface (needs <all_urls>); ONE-SHOT snapshot at promote-time IS possible (activeTab granted on the content tab before adoption); fallback = title+favicon (AC-325); live refresh only behind opt-in Enhanced Control (AC-326)"
+  remote_control_tiers: "base reload/back/fwd/zoom = no host permission (documented no-permission tabs APIs, MDN verified 2026-07-06); scroll/media/laser = opt-in <all_urls> via scripting, default-off, gesture-requested, revocable, scoped to hosted tab"
+per_track_gate: "npm test green + npx web-ext lint --source-dir extension 0 errors + no install-time permission drift"
+integration_mock_additions: [sidebarAction.open, tabs.captureTab, permissions.request, permissions.onRemoved, tabs.setZoom, tabs.goBack, tabs.goForward]  # test/background.integration.test.js browser.* mock (S1/S2/S4/S5)
+escalation:
+  - "FULL-TIER CRITIC REQUIRED before Assemble/implementation: ramza-gate critic DENIED author==checker (single-agent session). Dispatch an independent critic against the three artifacts; protocol in .eidolons/ramza/skills/critic.md"
+  - "Operator sign-off on the two-tier permission model + captureTab verdict before Vivi starts"
+  - "S3 live PF gate (PF-2/PF-3 carried-pending from v2, plus PF-5/PF-6) must run before S4/S5 solidify"

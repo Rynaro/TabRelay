@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TabRelay",
-  "version": "0.1.0",
-  "description": "Fast, local-only Firefox screen-share staging: promote the current tab into its own window, remember your last staged share per site, and keep the meeting reachable with a zero-injection presenter HUD.",
+  "version": "0.3.0",
+  "description": "Present this tab to your meeting: one shortcut stages it, delivers you to Meet ready to present, and keeps a persistent cockpit with picker coaching, a share deck, and remote control for the rest of the call. Install-time surface stays three permissions, one host — Enhanced Control is an optional, revocable opt-in.",
   "browser_specific_settings": {
     "gecko": {
       "id": "tabrelay@rynaro.dev",
@@ -10,6 +10,8 @@
     }
   },
   "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": ["https://meet.google.com/*"],
+  "optional_permissions": ["<all_urls>"],
   "background": {
     "scripts": ["background.js"],
     "type": "module"
@@ -21,8 +23,25 @@
       "48": "icons/icon-48.svg",
       "128": "icons/icon-128.svg"
     },
-    "default_title": "TabRelay — Fast Share"
+    "default_title": "TabRelay — Present to your meeting"
   },
+  "sidebar_action": {
+    "default_panel": "sidebar/sidebar.html",
+    "default_title": "TabRelay cockpit",
+    "default_icon": {
+      "16": "icons/icon-16.svg",
+      "32": "icons/icon-32.svg",
+      "48": "icons/icon-48.svg",
+      "128": "icons/icon-128.svg"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["content/meet-coach.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "options_ui": {
     "page": "options/options.html",
     "open_in_tab": false
@@ -33,7 +52,21 @@
         "default": "Ctrl+Alt+S",
         "mac": "MacCtrl+Alt+S"
       },
-      "description": "TabRelay: Fast Share the current tab"
+      "description": "TabRelay: Present this tab to your meeting (or swap it into a live share)"
+    },
+    "deck-next": {
+      "suggested_key": {
+        "default": "Ctrl+Alt+Right",
+        "mac": "MacCtrl+Alt+Right"
+      },
+      "description": "TabRelay: Cycle to the next tab in the share deck"
+    },
+    "deck-prev": {
+      "suggested_key": {
+        "default": "Ctrl+Alt+Left",
+        "mac": "MacCtrl+Alt+Left"
+      },
+      "description": "TabRelay: Cycle to the previous tab in the share deck"
     }
   },
   "icons": {

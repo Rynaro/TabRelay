@@ -19,9 +19,13 @@
 
 const PRIVILEGED_SCHEMES = ['about:', 'moz-extension:', 'chrome:', 'file:', 'data:', 'view-source:'];
 
-function isSharingActive(sharingState) {
-  if (!sharingState) return false;
-  return Boolean(sharingState.screen || sharingState.camera || sharingState.microphone);
+// Only an active *screen* capture blocks self-promotion: moving the tab into
+// a new window mid-capture would disrupt the very surface being shared.
+// Camera/microphone alone survive a window move untouched, so they must NOT
+// block promotion (that conflation is what made Fast Share unusable the moment
+// you turned your camera on in a meeting).
+function isScreenSharingActive(sharingState) {
+  return Boolean(sharingState?.screen);
 }
 
 /**
@@ -31,8 +35,8 @@ function isSharingActive(sharingState) {
 export function assessPromotability(tab) {
   const url = typeof tab?.url === 'string' ? tab.url : '';
 
-  if (isSharingActive(tab?.sharingState)) {
-    return { promotable: false, reason: 'This is already the tab that is sharing.' };
+  if (isScreenSharingActive(tab?.sharingState)) {
+    return { promotable: false, reason: 'This is already the tab that is sharing its screen.' };
   }
 
   if (tab?.pinned) {

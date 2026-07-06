@@ -1,106 +1,207 @@
+/* popup.css — TabRelay's cozy cockpit (S4 redesign).
+ *
+ * Design intent (spec §Approach "Cozy interface intent"): one warm, calm
+ * surface, ~320px, zero-config. Warm-cream palette, terracotta accent, 12px
+ * radii, soft shadows, system font stack, generous whitespace. A status dot
+ * that breathes while LIVE (disabled under prefers-reduced-motion).
+ * `prefers-color-scheme` support. Exactly one dominant primary button per
+ * state; secondary actions stay quiet.
+ */
+
+:root {
+  --cream: #faf6f0;
+  --ink: #33291f;
+  --ink-soft: #6b5d4d;
+  --terracotta: #c1662f;
+  --terracotta-strong: #a44f21;
+  --hairline: #e7dccb;
+  --live: #c1662f;
+  --live-bg: #f8e8dc;
+  --idle-bg: #eee6d8;
+  --notice-bg: #fbeed4;
+  --notice-ink: #7a5b1f;
+  --radius: 12px;
+  --shadow: 0 2px 10px rgba(51, 41, 31, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cream: #2a2622;
+    --ink: #f3ece1;
+    --ink-soft: #cbbfae;
+    --terracotta: #e08a56;
+    --terracotta-strong: #f2a06e;
+    --hairline: #443c33;
+    --live: #e08a56;
+    --live-bg: #40302a;
+    --idle-bg: #382f28;
+    --notice-bg: #40361f;
+    --notice-ink: #f0d99a;
+    --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  width: 300px;
-  font: 13px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  color: #1c1c1c;
-  background: #fff;
+  width: 320px;
+  font: 14px/1.5 -apple-system, "Segoe UI", system-ui, Helvetica, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--cream);
 }
 
 main {
-  padding: 12px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 h1 {
-  font-size: 14px;
-  margin: 0 0 4px;
-}
-
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 6px;
+  font-size: 15px;
   font-weight: 600;
-}
-
-.banner.live {
-  background: #fdecea;
-  color: #a3241a;
-}
-
-.banner.idle {
-  background: #eef4ff;
-  color: #1a4ba3;
+  margin: 0;
+  letter-spacing: 0.01em;
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--ink-soft);
+  flex: none;
 }
 
-button {
-  font: inherit;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid #d0d0d0;
-  background: #f7f7f7;
-  cursor: pointer;
-  text-align: left;
+.dot.idle {
+  background: var(--ink-soft);
+  opacity: 0.5;
 }
 
-button:hover {
-  background: #eee;
+.dot.live {
+  background: var(--live);
+  animation: breathe 2.4s ease-in-out infinite;
 }
 
-button.primary {
-  background: #1a4ba3;
-  border-color: #1a4ba3;
-  color: #fff;
+@media (prefers-reduced-motion: reduce) {
+  .dot.live {
+    animation: none;
+  }
 }
 
-button.primary:hover {
-  background: #163e88;
+@keyframes breathe {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(193, 102, 47, 0.35);
+  }
+  50% {
+    opacity: 0.72;
+    box-shadow: 0 0 0 4px rgba(193, 102, 47, 0);
+  }
 }
 
-.hint {
-  color: #5f5f5f;
-  font-size: 12px;
+.banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--idle-bg);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.banner.live {
+  background: var(--live-bg);
+  color: var(--terracotta-strong);
 }
 
 .notice {
-  background: #fff8e1;
-  color: #7a5b00;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font-size: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--notice-bg);
+  color: var(--notice-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+button {
+  font: inherit;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline);
+  background: var(--cream);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, transform 0.05s ease;
+}
+
+button:hover {
+  background: var(--idle-bg);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button.primary {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+  color: #fffaf4;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+button.primary:hover {
+  background: var(--terracotta-strong);
+  border-color: var(--terracotta-strong);
+}
+
+button.secondary {
+  background: transparent;
+  border-color: var(--hairline);
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 footer {
-  margin-top: 4px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  justify-content: flex-end;
 }
 
-footer a,
 footer button.link {
   font-size: 12px;
-  color: #1a4ba3;
+  color: var(--ink-soft);
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
