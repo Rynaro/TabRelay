@@ -33,14 +33,27 @@ import { resolveLiveShare } from '../lib/liveShare.js';
 import { hostnameFromUrl } from '../lib/origin.js';
 import { isMeetingHost } from '../lib/meeting.js';
 import { pickSidebarPresentTarget } from '../lib/launcher.js';
+import { buildCandidateList } from '../lib/picker.js';
 import { buildHudModel, hudModelsEqual } from '../lib/hud.js';
 
 const MEET_TAB_QUERY = { url: 'https://meet.google.com/*' };
 const LIVE_THUMBNAIL_REFRESH_MS = 4000;
+// tabrelay-preshare-picker (Track P3): the picker's own thumbnail-refresh
+// interval — independent of the live confidence thumbnail above, since
+// browsing/picking a candidate has nothing to do with there being a live
+// share yet.
+const PICKER_THUMBNAIL_REFRESH_MS = 4000;
 
 let liveThumbnail = null;
 let refreshTimer = null;
 let lastRenderedModel = null;
+
+// tabrelay-preshare-picker: background-produced picker thumbnails, painted
+// onto stable row nodes AFTER render — deliberately kept OUTSIDE the
+// hudModelsEqual-compared model (see lib/hud.js's buildPickerSection header
+// and AC-393) so a periodic thumbnail tick never forces a picker DOM rebuild.
+let pickerThumbnails = {};
+let pickerThumbnailTimer = null;
 
 // Bug fix (live operator report — "Stop presenting is a dead click" /
 // "Remote Control buttons are dead clicks"): both handlers used to fire
@@ -126,6 +139,27 @@ async function loadView() {
     promotedTabIds: Object.values(stored.promotions ?? {}).map((entry) => entry.hostedTabId),
   });
 
+  // tabrelay-preshare-picker: the browsable candidate list (AC-371) — the
+  // SAME eligibility rule as presentTarget above (lib/launcher.js/
+  // lib/picker.js share one predicate, AC-377), just the FULL eligible set
+  // instead of one auto-picked tab. `windowOrdinals` gives redacted rows a
+  // stable per-window number (AC-376) without ever needing the window's own
+  // (possibly redacted) title.
+  const promotedTabIds = Object.values(stored.promotions ?? {}).map((entry) => entry.hostedTabId);
+  const windowOrdinals = {};
+  Array.from(new Set(tabs.map((t) => t.windowId)))
+    .sort((a, b) => a - b)
+    .forEach((windowId, index) => {
+      windowOrdinals[windowId] = index + 1;
+    });
+
+  const candidates = buildCandidateList(tabs, {
+    meetingTabIds: meetingTabs.map((t) => t.id),
+    promotedTabIds,
+    ownPageUrlPrefix: browser.runtime.getURL(''),
+    windowOrdinals,
+  });
+
   return {
     stored,
     sharingTab,
@@ -135,6 +169,7 @@ async function loadView() {
     isActiveMeetingHost,
     meetingTabPresent: meetingTabs.length > 0,
     presentTarget,
+    candidates,
   };
 }
 
@@ -346,6 +381,123 @@ function renderPresentPreview(presentTarget) {
   return el('p', { class: 'hint' }, ['Open a content tab, then press Present here.']);
 }
 
+// ---------------------------------------------------------------------------
+// tabrelay-preshare-picker (Track P3) — the browsable candidate list. A
+// roving-tabindex listbox of real, stable, focusable row elements: exactly
+// one row is ever tabbable at a time (tabindex="0"), everything else is
+// tabindex="-1" and reachable via Arrow/Home/End, mirroring the ARIA
+// authoring-practices listbox pattern. Row activation dispatches the
+// EXPLICIT `presentTab` message (never `presentFromSidebar`, which stays the
+// auto-pick/no-selection fallback). Text content comes ONLY from
+// `model.picker.entries[i].label` (already honest — real title when
+// readable, a generated label when redacted, per lib/picker.js); the
+// favicon/thumbnail below are read from the richer `view.candidates` list
+// the sidebar separately computed (same "outside the compared model" pattern
+// `view.presentTarget` already uses) — never from the hud model itself.
+// ---------------------------------------------------------------------------
+
+function handlePickerRowKeydown(event) {
+  const list = event.currentTarget.parentElement;
+  if (!list) return;
+  const rows = Array.from(list.querySelectorAll('[role="option"]'));
+  const currentIndex = rows.indexOf(event.currentTarget);
+  if (currentIndex === -1) return;
+
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    event.currentTarget.click();
+    return;
+  }
+
+  let nextIndex = null;
+  if (event.key === 'ArrowDown') nextIndex = Math.min(currentIndex + 1, rows.length - 1);
+  else if (event.key === 'ArrowUp') nextIndex = Math.max(currentIndex - 1, 0);
+  else if (event.key === 'Home') nextIndex = 0;
+  else if (event.key === 'End') nextIndex = rows.length - 1;
+  else return;
+
+  event.preventDefault();
+  if (nextIndex === currentIndex) return;
+  rows[currentIndex].setAttribute('tabindex', '-1');
+  rows[nextIndex].setAttribute('tabindex', '0');
+  rows[nextIndex].focus();
+}
+
+function renderPickerRow(entry, index, candidatesByTabId, view) {
+  const rowChildren = [];
+  const richCandidate = candidatesByTabId.get(entry.tabId);
+  if (richCandidate?.favIconUrl) {
+    rowChildren.push(el('img', { class: 'picker-row-favicon', src: richCandidate.favIconUrl, alt: '', width: '16', height: '16' }));
+  }
+  rowChildren.push(el('span', { class: 'picker-row-label' }, [entry.label]));
+
+  const classes = ['picker-row'];
+  if (entry.redacted) classes.push('redacted');
+  if (entry.isDefault) classes.push('default');
+
+  return el(
+    'div',
+    {
+      class: classes.join(' '),
+      role: 'option',
+      tabindex: index === 0 ? '0' : '-1',
+      'aria-selected': entry.isDefault ? 'true' : 'false',
+      'data-tab-id': String(entry.tabId),
+      onClick: async () => {
+        await browser.runtime.sendMessage({ type: 'presentTab', tabId: entry.tabId });
+      },
+    },
+    rowChildren,
+  );
+}
+
+function renderPickerList(picker, view) {
+  const section = el('section', { class: 'card picker' });
+  section.appendChild(el('h2', {}, ['Pick a tab to present']));
+
+  const candidatesByTabId = new Map((view.candidates ?? []).map((c) => [c.tabId, c]));
+
+  const list = el('div', { class: 'picker-list', role: 'listbox', 'aria-label': 'Tabs available to present' });
+  picker.entries.forEach((entry, index) => {
+    const row = renderPickerRow(entry, index, candidatesByTabId, view);
+    row.addEventListener('keydown', handlePickerRowKeydown);
+    list.appendChild(row);
+  });
+  section.appendChild(list);
+
+  if (picker.showUpsell) {
+    section.appendChild(
+      el('div', { class: 'locked-overlay' }, [
+        el('p', { class: 'hint' }, [picker.upsellCopy]),
+        el('button', { class: 'secondary', onClick: cockpitActionHandler(picker.unlockAction.id, view) }, [picker.unlockAction.label]),
+      ]),
+    );
+  }
+
+  return section;
+}
+
+// Paints background-produced thumbnails onto the already-rendered, stable
+// row nodes keyed by tabId — deliberately AFTER render(), outside the
+// hudModelsEqual compare (see the module-level `pickerThumbnails` comment
+// and lib/hud.js's buildPickerSection header for why image data must never
+// enter the compared model, AC-393).
+function paintPickerThumbnails() {
+  const list = document.querySelector('.picker-list');
+  if (!list) return;
+  for (const [tabId, dataUrl] of Object.entries(pickerThumbnails)) {
+    if (!dataUrl) continue;
+    const row = list.querySelector(`[data-tab-id="${tabId}"]`);
+    if (!row) continue;
+    let img = row.querySelector('img.picker-thumb');
+    if (!img) {
+      img = el('img', { class: 'picker-thumb', alt: '' });
+      row.appendChild(img);
+    }
+    if (img.getAttribute('src') !== dataUrl) img.setAttribute('src', dataUrl);
+  }
+}
+
 function renderModel(model, view) {
   const app = document.getElementById('app');
   app.replaceChildren();
@@ -363,6 +515,8 @@ function renderModel(model, view) {
     app.appendChild(el('p', { class: 'notice' }, [enhancedUnlockNotice]));
     enhancedUnlockNotice = null; // transient — shown once, then cleared
   }
+
+  if (model.picker) app.appendChild(renderPickerList(model.picker, view));
 
   if (model.confidence) app.appendChild(renderConfidenceCard(model.confidence));
   if (model.deck) app.appendChild(renderDeckStrip(model.deck, view));
@@ -404,6 +558,32 @@ function manageLiveThumbnailRefresh(view) {
   }
 }
 
+// tabrelay-preshare-picker (Track P3): drives the background-executed,
+// Enhanced-Control-gated `refreshPickerThumbnails` message on its own timer.
+// Deliberately does NOT call render() when a result arrives — painting goes
+// straight onto the already-rendered row nodes (paintPickerThumbnails),
+// exactly because the model must never carry image data (AC-393, see
+// lib/hud.js's buildPickerSection header).
+function managePickerThumbnailRefresh(view) {
+  const candidateTabIds = (view.candidates ?? []).map((c) => c.tabId);
+  const shouldRun = Boolean(view.stored.enhancedControl) && candidateTabIds.length > 0;
+
+  if (shouldRun && !pickerThumbnailTimer) {
+    pickerThumbnailTimer = setInterval(async () => {
+      const ids = (view.candidates ?? []).map((c) => c.tabId);
+      const res = await browser.runtime.sendMessage({ type: 'refreshPickerThumbnails', tabIds: ids }).catch(() => null);
+      if (res && typeof res === 'object') {
+        pickerThumbnails = { ...pickerThumbnails, ...res };
+        paintPickerThumbnails();
+      }
+    }, PICKER_THUMBNAIL_REFRESH_MS);
+  } else if (!shouldRun && pickerThumbnailTimer) {
+    clearInterval(pickerThumbnailTimer);
+    pickerThumbnailTimer = null;
+    pickerThumbnails = {};
+  }
+}
+
 async function render() {
   const view = await loadView();
   const model = buildHudModel({
@@ -420,6 +600,7 @@ async function render() {
     hasEnhancedControl: view.stored.enhancedControl,
     snapshot: view.stored.snapshot,
     liveThumbnail,
+    candidates: view.candidates,
   });
 
   // The actual fix for "renders but every button is unresponsive" — see the
@@ -438,12 +619,18 @@ async function render() {
   const renderKey = { model, presentTarget: view.presentTarget, stopResult, enhancedUnlockNotice };
   if (hudModelsEqual(renderKey, lastRenderedModel)) {
     manageLiveThumbnailRefresh(view);
+    managePickerThumbnailRefresh(view);
     return;
   }
   lastRenderedModel = renderKey;
 
   renderModel(model, view);
   manageLiveThumbnailRefresh(view);
+  managePickerThumbnailRefresh(view);
+  // A freshly-rebuilt picker list starts with brand-new row nodes — repaint
+  // any thumbnails already known from a previous tick immediately, rather
+  // than waiting up to PICKER_THUMBNAIL_REFRESH_MS for the next tick.
+  if (model.picker) paintPickerThumbnails();
 }
 
 function scheduleRerender() {

@@ -232,6 +232,77 @@ button.secondary {
   font-weight: 500;
 }
 
+/* tabrelay-preshare-picker (Track P3): the browsable candidate list — a
+ * roving-tabindex listbox of real, stable rows. Reuses the existing cozy
+ * tokens; reduced-motion turns off the hover transition, same convention as
+ * the live-dot breathing animation above. */
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-row {
+    transition: none;
+  }
+}
+
+.picker-row:hover {
+  background: var(--idle-bg);
+}
+
+.picker-row:focus {
+  outline: 2px solid var(--terracotta);
+  outline-offset: -2px;
+}
+
+.picker-row.default {
+  border-color: var(--hairline);
+  font-weight: 600;
+}
+
+.picker-row.redacted .picker-row-label {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.picker-row-favicon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.picker-row-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.picker-thumb {
+  flex: none;
+  width: 40px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--hairline);
+}
+
 .notice {
   margin: 0;
   padding: 8px 12px;

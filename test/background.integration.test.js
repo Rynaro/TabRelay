@@ -1621,3 +1621,175 @@ test('background.js integration: addToDeck surfaces an honest notice for every s
   assert.match(mock.storageData.lastNotice.reason, /already in the deck/i);
   assert.equal(mock.actionState.badgeText, '!');
 });
+
+// ---------------------------------------------------------------------------
+// tabrelay-preshare-picker — Track P1: explicit pick routing (AC-361..366,
+// 396). The sidebar renderer computes the candidate list and sends the
+// tabId the user actually clicked as a `presentTab` message — distinct from
+// `presentFromSidebar` (the auto-pick fallback, still covered above).
+// ---------------------------------------------------------------------------
+
+test('presentTab presents the chosen tab to the meeting', async () => {
+  const tabs = [
+    { id: 1, windowId: 1, index: 0, url: 'https://slides.example.com/deck-1', active: true, title: 'My Deck', lastAccessed: 500 },
+    { id: 2, windowId: 1, index: 1, url: 'https://other.example.com', active: false, title: 'Other', lastAccessed: 100 },
+    { id: 3, windowId: 2, index: 0, url: 'https://meet.google.com/abc-defg', active: false, title: 'Meet', lastAccessed: 1000 },
+  ];
+  const windows = [{ id: 1 }, { id: 2 }];
+  const mock = createMockBrowser({ tabs, windows });
+  await loadBackground(mock);
+
+  // The user picked the SECOND candidate (id 2) — proving the explicit
+  // tabId the message carries, not whatever auto-pick would recompute, is
+  // what actually gets promoted.
+  await mock.onMessageListeners[0]({ type: 'presentTab', tabId: 2 });
+
+  const promo = Object.values(mock.storageData.promotions);
+  assert.equal(promo.length, 1, 'exactly one promotion recorded');
+  assert.equal(promo[0].hostedTabId, 2);
+  assert.ok(mock.storageData.presentSession, 'attributed to the meeting tab, since a meeting is open');
+  assert.equal(mock.storageData.presentSession.meetingTabId, 3);
+});
+
+test('presentTab stages the chosen tab', async () => {
+  const tabs = [
+    { id: 1, windowId: 1, index: 0, url: 'https://slides.example.com/deck', active: true, title: 'My Deck', lastAccessed: 500 },
+  ];
+  const windows = [{ id: 1 }];
+  const mock = createMockBrowser({ tabs, windows });
+  await loadBackground(mock);
+
+  await mock.onMessageListeners[0]({ type: 'presentTab', tabId: 1 });
+
+  const promo = Object.values(mock.storageData.promotions);
+  assert.equal(promo.length, 1);
+  assert.equal(promo[0].hostedTabId, 1);
+  assert.ok(mock.storageData.lastNotice, 'a notice is recorded for the sidebar to surface');
+  assert.match(mock.storageData.lastNotice.reason, /stag/i);
+});
+
+test('presentTab while live swaps rather than double-promoting', async () => {
+  const tabs = [
+    { id: 1, windowId: 1, index: 0, url: 'https://a.example.com', active: true, title: 'A' },
+    { id: 2, windowId: 2, index: 0, url: 'https://b.example.com', active: false, title: 'B' },
+  ];
+  const windows = [{ id: 1 }, { id: 2 }];
+  const mock = createMockBrowser({ tabs, windows });
+  const bg = await loadBackground(mock);
+
+  await bg.runFastShare(); // stage A (no meeting open — swap mechanics don't need one)
+  const hostedWindowId = Number(Object.keys(mock.storageData.promotions)[0]);
+  tabs[0].sharingState = { screen: 'Window' }; // A is now live
+
+  await mock.onMessageListeners[0]({ type: 'presentTab', tabId: 2 });
+
+  assert.equal(Object.keys(mock.storageData.promotions).length, 1, 'still exactly one promotion — no second window created');
+  assert.equal(tabs[1].windowId, hostedWindowId, 'B moved into the ALREADY-shared window');
+  assert.equal(mock.storageData.promotions[String(hostedWindowId)].hostedTabId, 2);
+  assert.equal(tabs[0].windowId, 1, 'A (previously hosted) glided home');
+});
+
+test('presentTab on a rejected tab lookup surfaces a notice', async () => {
+  const tabs = [{ id: 1, windowId: 1, index: 0, url: 'https://a.example.com', active: true, title: 'A' }];
+  const windows = [{ id: 1 }];
+  const mock = createMockBrowser({ tabs, windows });
+  await loadBackground(mock);
+
+  await mock.onMessageListeners[0]({ type: 'presentTab', tabId: 999 }); // no such tab in this fixture
+
+  assert.deepEqual(mock.storageData.promotions ?? {}, {}, 'nothing was promoted');
+  assert.ok(mock.storageData.lastNotice, 'an honest notice was recorded');
+  assert.match(mock.storageData.lastNotice.reason, /no longer available/i);
+  assert.equal(mock.actionState.badgeText, '!', 'the failure flashes on the action badge like every other skip');
+});
+
+test('presentTab re-validates the target against fresh exclusions', async (t) => {
+  const tabs = [
+    { id: 1, windowId: 1, index: 0, url: 'https://meet.google.com/xyz', active: false, title: 'Meet', lastAccessed: 1 },
+    { id: 2, windowId: 2, index: 0, url: 'https://content.example.com', active: true, title: 'Content', lastAccessed: 500 },
+  ];
+  const windows = [{ id: 1 }, { id: 2 }];
+  const mock = createMockBrowser({ tabs, windows });
+  const bg = await loadBackground(mock);
+
+  await t.test('a tab that has become a meeting-host tab since the list was rendered is skipped', async () => {
+    await mock.onMessageListeners[0]({ type: 'presentTab', tabId: 1 }); // now a meeting tab
+    assert.deepEqual(mock.storageData.promotions ?? {}, {}, 'the meeting tab is never promoted');
+    assert.ok(mock.storageData.lastNotice);
+    assert.match(mock.storageData.lastNotice.reason, /no longer available/i);
+  });
+
+  await t.test('a tab that has become an already-promoted tab since the list was rendered is skipped', async () => {
+    await bg.runFastShare(); // promotes tab 2 (the currently-active content tab)
+    const promotedTabId = Object.values(mock.storageData.promotions)[0].hostedTabId;
+
+    await mock.onMessageListeners[0]({ type: 'presentTab', tabId: promotedTabId });
+
+    assert.equal(Object.keys(mock.storageData.promotions).length, 1, 'no second promotion was created');
+    assert.ok(mock.storageData.lastNotice);
+    assert.match(mock.storageData.lastNotice.reason, /no longer available/i);
+  });
+});
+
+test('presentTab never opens the sidebar', async () => {
+  const tabs = [
+    { id: 1, windowId: 1, index: 0, url: 'https://slides.example.com/deck', active: true, title: 'My Deck' },
+    { id: 2, windowId: 2, index: 0, url: 'https://meet.google.com/abc-defg', active: false, title: 'Meet', lastAccessed: 1000 },
+  ];
+  const windows = [{ id: 1 }, { id: 2 }];
+  const mock = createMockBrowser({ tabs, windows });
+  await loadBackground(mock);
+
+  await mock.onMessageListeners[0]({ type: 'presentTab', tabId: 1 });
+
+  // AC-396: this gesture originated INSIDE the already-open sidebar — never
+  // a gestureless sidebar open, exactly like presentFromSidebar/runSidebarPresent.
+  assert.equal(mock.sidebarOpenCalls.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// tabrelay-preshare-picker — Track P3 (background half): thumbnail refresh
+// gate + throttle wiring (AC-382/385).
+// ---------------------------------------------------------------------------
+
+test('picker thumbnail refresh issues no captureTab without the grant', async () => {
+  const tabs = [
+    { id: 1, windowId: 1, index: 0, url: 'https://a.example.com', active: true, title: 'A' },
+    { id: 2, windowId: 2, index: 0, url: 'https://b.example.com', active: false, title: 'B' },
+  ];
+  const windows = [{ id: 1 }, { id: 2 }];
+  const mock = createMockBrowser({ tabs, windows });
+  await loadBackground(mock);
+
+  const before = mock.captureTabCalls.length;
+  const res = await mock.onMessageListeners[0]({ type: 'refreshPickerThumbnails', tabIds: [1, 2] });
+
+  assert.equal(mock.captureTabCalls.length, before, 'no captureTab call is issued for any candidate tab');
+  assert.deepEqual(res, {}, 'an honest empty result, never a thrown error');
+});
+
+test('picker thumbnail refresh calls captureTab exactly once per throttle-admitted candidate under Enhanced Control', async () => {
+  // Critic's remediation note: one small integration assertion beyond
+  // AC-382 — under the grant, when the throttle admits N candidates the
+  // background issues exactly N captureTab calls (closes the
+  // throttle-wiring loop between shouldCaptureThumbnail and the actual
+  // browser.tabs.captureTab call site).
+  const tabs = [
+    { id: 1, windowId: 1, index: 0, url: 'https://a.example.com', active: true, title: 'A' },
+    { id: 2, windowId: 2, index: 0, url: 'https://b.example.com', active: false, title: 'B' },
+    { id: 3, windowId: 3, index: 0, url: 'https://c.example.com', active: false, title: 'C' },
+  ];
+  const windows = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const mock = createMockBrowser({ tabs, windows });
+  await loadBackground(mock);
+
+  mock.permissionsOnAddedListeners[0]({ origins: ['<all_urls>'] });
+  await flushMicrotasks();
+
+  const before = mock.captureTabCalls.length;
+  const res = await mock.onMessageListeners[0]({ type: 'refreshPickerThumbnails', tabIds: [1, 2, 3] });
+
+  assert.equal(mock.captureTabCalls.length - before, 3, 'exactly one captureTab call per throttle-admitted candidate');
+  assert.equal(Object.keys(res).length, 3);
+  assert.equal(res[1], 'data:image/jpeg;base64,FAKE');
+});

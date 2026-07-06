@@ -127,6 +127,42 @@ export function decideLaunchAction({
 // context.
 // ---------------------------------------------------------------------------
 
+// tabrelay-preshare-picker (AC-377): the eligibility predicate + recency
+// comparator below are extracted so `pickSidebarPresentTarget` (this file)
+// and `lib/picker.js#buildCandidateList` consume EXACTLY one rule — no
+// separately-drifting criterion for "what counts as a promotable candidate
+// tab" between the auto-pick and the new browsable list. Extracting this
+// deliberately ADDS an own-extension-page exclusion to
+// `pickSidebarPresentTarget`, which never had one before: every existing
+// fixture in test/launcher.test.js has no `url` field at all, so the new
+// `typeof tab.url === 'string'` guard below is false for all of them and
+// none of those tests is affected — a new fixture (AC-377) pins the change.
+
+const OWN_EXTENSION_URL_PREFIX = 'moz-extension://';
+
+/**
+ * @param {{id: number, windowId?: number, pinned?: boolean, url?: string}} tab
+ * @param {{meetingTabIds?: Set<number>, promotedTabIds?: Set<number>, ownPageUrlPrefix?: string|null}} [options]
+ * @returns {boolean}
+ */
+export function isEligibleCandidate(tab, { meetingTabIds = new Set(), promotedTabIds = new Set(), ownPageUrlPrefix = OWN_EXTENSION_URL_PREFIX } = {}) {
+  if (!tab) return false;
+  if (meetingTabIds.has(tab.id)) return false;
+  if (promotedTabIds.has(tab.id)) return false;
+  if (tab.pinned) return false;
+  if (ownPageUrlPrefix && typeof tab.url === 'string' && tab.url.startsWith(ownPageUrlPrefix)) return false;
+  return true;
+}
+
+/**
+ * @param {{lastAccessed?: number}} a
+ * @param {{lastAccessed?: number}} b
+ * @returns {number}
+ */
+export function byRecencyDesc(a, b) {
+  return (b?.lastAccessed ?? 0) - (a?.lastAccessed ?? 0);
+}
+
 /**
  * @param {Array<{id: number, windowId: number, active?: boolean, pinned?: boolean, lastAccessed?: number}>|undefined|null} allTabs  every tab across every window (e.g. `browser.tabs.query({})`)
  * @param {{meetingTabIds?: Iterable<number>, promotedTabIds?: Iterable<number>}} [options]
@@ -137,9 +173,7 @@ export function pickSidebarPresentTarget(allTabs, { meetingTabIds = [], promoted
 
   const meetingIds = meetingTabIds instanceof Set ? meetingTabIds : new Set(meetingTabIds ?? []);
   const promotedIds = promotedTabIds instanceof Set ? promotedTabIds : new Set(promotedTabIds ?? []);
-
-  const isEligible = (t) => Boolean(t) && !meetingIds.has(t.id) && !promotedIds.has(t.id) && !t.pinned;
-  const byRecencyDesc = (a, b) => (b?.lastAccessed ?? 0) - (a?.lastAccessed ?? 0);
+  const isEligible = (t) => isEligibleCandidate(t, { meetingTabIds: meetingIds, promotedTabIds: promotedIds });
 
   const tier1 = allTabs.filter((t) => t?.active && isEligible(t)).sort(byRecencyDesc);
   if (tier1.length > 0) return tier1[0];
