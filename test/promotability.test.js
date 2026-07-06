@@ -8,7 +8,7 @@ test('assessPromotability: a normal http(s) tab is promotable (AC-A1)', () => {
   assert.equal(result.reason, null);
 });
 
-test('assessPromotability: rejects the tab that is itself currently sharing (AC-A2)', () => {
+test('assessPromotability: rejects the tab that is itself currently screen-sharing (AC-A2)', () => {
   const result = assessPromotability({
     url: 'https://meet.google.com/abc',
     sharingState: { screen: 'Window' },
@@ -40,7 +40,13 @@ test('assessPromotability: rejects a tab with no url', () => {
   assert.equal(result.promotable, false);
 });
 
-test('assessPromotability: camera/microphone-only sharing also blocks self-promotion', () => {
-  const result = assessPromotability({ url: 'https://example.com', sharingState: { camera: true } });
-  assert.equal(result.promotable, false);
+test('assessPromotability: camera/microphone-only does NOT block promotion (only screen capture does)', () => {
+  // Regression guard for the cam/mic→LIVE conflation fix: being on camera/mic
+  // in a meeting must not make Fast Share treat the tab as "already sharing".
+  const result = assessPromotability({
+    url: 'https://example.com',
+    sharingState: { camera: true, microphone: true },
+  });
+  assert.equal(result.promotable, true);
+  assert.equal(result.reason, null);
 });

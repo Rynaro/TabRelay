@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSharing, describeSharingState } from '../extension/lib/sharing.js';
+import { isSharing, isScreenSharing, describeSharingState } from '../extension/lib/sharing.js';
 
 test('isSharing: false when sharingState absent', () => {
   assert.equal(isSharing({}), false);
@@ -18,6 +18,17 @@ test('isSharing: true when screen is set (AC-C1)', () => {
 test('isSharing: true when only camera or only microphone is true', () => {
   assert.equal(isSharing({ sharingState: { camera: true } }), true);
   assert.equal(isSharing({ sharingState: { microphone: true } }), true);
+});
+
+test('isScreenSharing: true only for a screen surface, never camera/mic-only', () => {
+  assert.equal(isScreenSharing({ sharingState: { screen: 'Screen' } }), true);
+  assert.equal(isScreenSharing({ sharingState: { screen: 'Window' } }), true);
+  assert.equal(isScreenSharing({ sharingState: { screen: 'Application' } }), true);
+  // The core fix: joining a meeting with camera/mic on is NOT screen sharing.
+  assert.equal(isScreenSharing({ sharingState: { camera: true, microphone: true } }), false);
+  assert.equal(isScreenSharing({ sharingState: {} }), false);
+  assert.equal(isScreenSharing({}), false);
+  assert.equal(isScreenSharing({ sharingState: undefined }), false);
 });
 
 test('describeSharingState: not sharing', () => {

@@ -26,6 +26,26 @@ export function isSharing(tab) {
 }
 
 /**
+ * True if the tab is actively sharing a *screen surface* (entire screen, a
+ * window, or an application window) — i.e. a real screen capture, NOT merely
+ * camera/microphone.
+ *
+ * This is the predicate every TabRelay decision keys on: the LIVE badge, the
+ * toolbar HUD-popup swap, auto-demote, and "is this the tab that's sharing?".
+ * The whole extension is about *screen*-share friction, so joining a meeting
+ * with your camera/mic on must NOT flip the extension into its sharing state
+ * — doing so used to hijack the toolbar away from the Fast Share launcher and
+ * light up a "LIVE" badge at the exact moment you're about to present. Use
+ * `isSharing` (any A/V capture) only for the human-readable description below.
+ *
+ * @param {{sharingState?: SharingState}} tab
+ * @returns {boolean}
+ */
+export function isScreenSharing(tab) {
+  return Boolean(tab?.sharingState?.screen);
+}
+
+/**
  * Human-readable, one-line description of an active sharingState, for the
  * HUD popup. Never mentions a tab title (we hold no "tabs" permission).
  *

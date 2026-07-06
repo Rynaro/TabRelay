@@ -1,0 +1,250 @@
+/* sidebar.css — the persistent cockpit (S1 v3). Reuses v2's cozy warm-cream
+ * / terracotta tokens (see popup/popup.css) — one design language, two
+ * surfaces. Layout per spec §Approach: status header -> confidence card ->
+ * deck strip -> remote row. Exactly one dominant primary action; opt-in
+ * controls are visibly locked until Enhanced Control is granted.
+ */
+
+:root {
+  --cream: #faf6f0;
+  --ink: #33291f;
+  --ink-soft: #6b5d4d;
+  --terracotta: #c1662f;
+  --terracotta-strong: #a44f21;
+  --hairline: #e7dccb;
+  --live: #c1662f;
+  --live-bg: #f8e8dc;
+  --idle-bg: #eee6d8;
+  --notice-bg: #fbeed4;
+  --notice-ink: #7a5b1f;
+  --locked-bg: #efe8db;
+  --radius: 12px;
+  --shadow: 0 2px 10px rgba(51, 41, 31, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cream: #2a2622;
+    --ink: #f3ece1;
+    --ink-soft: #cbbfae;
+    --terracotta: #e08a56;
+    --terracotta-strong: #f2a06e;
+    --hairline: #443c33;
+    --live: #e08a56;
+    --live-bg: #40302a;
+    --idle-bg: #382f28;
+    --notice-bg: #40361f;
+    --notice-ink: #f0d99a;
+    --locked-bg: #362e26;
+    --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 280px;
+  font: 14px/1.5 -apple-system, "Segoe UI", system-ui, Helvetica, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--cream);
+}
+
+main {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+h1 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+h2 {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  margin: 0 0 8px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+  flex: none;
+}
+
+.dot.idle {
+  opacity: 0.5;
+}
+
+.dot.live {
+  background: var(--live);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot.live {
+    animation: none;
+  }
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(193, 102, 47, 0.35); }
+  50% { opacity: 0.72; box-shadow: 0 0 0 4px rgba(193, 102, 47, 0); }
+}
+
+.banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--idle-bg);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.banner.live {
+  background: var(--live-bg);
+  color: var(--terracotta-strong);
+}
+
+section.card {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--hairline);
+}
+
+.confidence-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.confidence-thumb {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  display: block;
+}
+
+.confidence-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.confidence-label {
+  font-size: 11px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.deck-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deck-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.remote-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.remote-grid.locked {
+  position: relative;
+}
+
+.locked-overlay {
+  background: var(--locked-bg);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+button {
+  font: inherit;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline);
+  background: var(--cream);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+button:hover {
+  background: var(--idle-bg);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+  color: #fffaf4;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+button.primary:hover {
+  background: var(--terracotta-strong);
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--notice-bg);
+  color: var(--notice-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}

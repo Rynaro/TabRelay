@@ -1,0 +1,197 @@
+{
+  "schema": "ramza/plan-state.v1",
+  "plan": "tabrelay-cockpit-and-deck",
+  "created_at": "2026-07-06T18:16:29Z",
+  "tier": "full",
+  "phase": "DONE",
+  "phases_done": [
+    "RS",
+    "S",
+    "P",
+    "E",
+    "C",
+    "T",
+    "R",
+    "T",
+    "A",
+    "DONE"
+  ],
+  "rightsize": {
+    "score": 8,
+    "computed_tier": "full",
+    "inputs": {
+      "files_est": 14,
+      "new_dep": false,
+      "public_api": true,
+      "migration": true,
+      "security": true,
+      "novel": true,
+      "stakes": "high"
+    }
+  },
+  "refine_cycles": 1,
+  "skips": [],
+  "gates": [
+    {
+      "rubric": "complexity",
+      "total": 11,
+      "dims": {
+        "scope": 3,
+        "ambiguity": 2,
+        "dependencies": 3,
+        "risk": 3
+      },
+      "verdict": "human_loop",
+      "at": "2026-07-06T18:16:38Z",
+      "label": "cockpit-complexity"
+    },
+    {
+      "rubric": "explore",
+      "total": 76.5,
+      "dims": {
+        "alignment": 6,
+        "correctness": 9,
+        "maintainability": 8,
+        "performance": 8,
+        "simplicity": 9,
+        "risk": 9,
+        "innovation": 3
+      },
+      "verdict": "solid",
+      "at": "2026-07-06T18:17:00Z",
+      "label": "hyp-A-frozen-only-no-optin"
+    },
+    {
+      "rubric": "explore",
+      "total": 83.5,
+      "dims": {
+        "alignment": 9,
+        "correctness": 9,
+        "maintainability": 8,
+        "performance": 8,
+        "simplicity": 7,
+        "risk": 8,
+        "innovation": 8
+      },
+      "verdict": "solid",
+      "at": "2026-07-06T18:17:01Z",
+      "label": "hyp-B-two-tier-consolidated-optin"
+    },
+    {
+      "rubric": "explore",
+      "total": 62,
+      "dims": {
+        "alignment": 7,
+        "correctness": 7,
+        "maintainability": 6,
+        "performance": 6,
+        "simplicity": 4,
+        "risk": 4,
+        "innovation": 9
+      },
+      "verdict": "weak",
+      "at": "2026-07-06T18:17:01Z",
+      "label": "hyp-C-broad-optin-upfront"
+    },
+    {
+      "rubric": "explore",
+      "total": 66,
+      "dims": {
+        "alignment": 6,
+        "correctness": 7,
+        "maintainability": 7,
+        "performance": 8,
+        "simplicity": 6,
+        "risk": 6,
+        "innovation": 5
+      },
+      "verdict": "weak",
+      "at": "2026-07-06T18:17:01Z",
+      "label": "hyp-D-sidebar-only-kill-popup"
+    },
+    {
+      "rubric": "confidence",
+      "total": 81.5,
+      "dims": {
+        "pattern_match": 85,
+        "requirement_clarity": 85,
+        "decomposition_stability": 78,
+        "constraint_compliance": 78
+      },
+      "verdict": "VALIDATE",
+      "at": "2026-07-06T18:20:48Z",
+      "label": "cockpit-confidence"
+    },
+    {
+      "rubric": "refine",
+      "cycle": 1,
+      "total": 3.6,
+      "min": 3,
+      "dims": {
+        "clarity": 4,
+        "completeness": 3,
+        "actionability": 4,
+        "efficiency": 4,
+        "testability": 3
+      },
+      "verdict": "pass",
+      "at": "2026-07-06T18:27:43Z"
+    },
+    {
+      "rubric": "refine",
+      "cycle": 1,
+      "total": 4,
+      "min": 4,
+      "dims": {
+        "clarity": 4,
+        "completeness": 4,
+        "actionability": 4,
+        "efficiency": 4,
+        "testability": 4
+      },
+      "verdict": "pass",
+      "at": "2026-07-06T18:33:44Z",
+      "label": "refine-cycle1-resolve-findings"
+    },
+    {
+      "rubric": "confidence",
+      "total": 85,
+      "dims": {
+        "pattern_match": 85,
+        "requirement_clarity": 88,
+        "decomposition_stability": 82,
+        "constraint_compliance": 85
+      },
+      "verdict": "AUTO_PROCEED",
+      "at": "2026-07-06T18:33:56Z",
+      "label": "post-refine-confidence"
+    }
+  ],
+  "amendments": [
+    {
+      "prev": "f1cb06cf520f02bad5e6932e8c869144f6f9039ed9276ed6352a25f27f4e7240",
+      "new": "39ffca29e69b43ebfa4644c220a187ec90843376212fc4eb0981072519e3754a",
+      "reason": "critic APPROVE-WITH-CHANGES refine cycle 1: +AC-307 (PF-6-false cockpit fallback), AC-326 retargeted to testable interval-refresh invariant, AC-333/342 committed to <all_urls>, AC-351 drops PF-8 (reclassified documented no-permission API)",
+      "at": "2026-07-06T18:33:44Z"
+    }
+  ],
+  "declared_scope": [
+    "extension/*",
+    "extension/lib/*",
+    "extension/popup/*",
+    "extension/sidebar/*",
+    "extension/content/*",
+    "extension/options/*",
+    "extension/icons/*",
+    "test/*",
+    "README.md"
+  ],
+  "criteria_sha256": "39ffca29e69b43ebfa4644c220a187ec90843376212fc4eb0981072519e3754a",
+  "critic": {
+    "author": "ramza:planner:author-session",
+    "checker": "ramza:critic:independent-opus48",
+    "at": "2026-07-06T18:27:53Z"
+  },
+  "criteria_frozen_at": "2026-07-06T18:20:48Z",
+  "scope_declared_at": "2026-07-06T18:20:48Z"
+}

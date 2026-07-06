@@ -85,3 +85,13 @@ Cycle:     K (Keep-or-Kick) → U (Understand) → P (Patch) → O (Observe)
 
 **P0 (non-negotiable):** PROPOSE-only (the parent commits — never the real tree); external-only verify (a NAMED test/lint/typecheck/compile — never self-critique); worker-never-router (no DELEGATE/DECIDE/CRITIQUE/REQUEST); scope-guard (KEEP only localized ≤2-file verifier-backed tasks with pass-rate >0.20, else REFUSE/ESCALATE); circuit-breaker (3-consecutive or 20-total failures → ESCALATE).
 <!-- eidolon:kupo end -->
+
+<!-- eidolon:ramza start -->
+## RAMZA — Mechanized, tamper-evident planning (v1.0.0)
+
+Entry:     `.eidolons/ramza/agent.md`
+Full spec: `.eidolons/ramza/SPEC.md`
+Cycle:     DISCOVER/CLARIFY (as needed) → RS → S → [P] → [E] → C → [T] → (R, capped 3) → A
+
+**P0 (non-negotiable):** READ-ONLY in every phase (no code edits, ever — implementation is Vivi's job); every gate (right-size, phase transition, scoring, EARS lint, criteria freeze, drift, emission) runs through `.eidolons/ramza/bin/ramza-*`, never role-played by the model; all artifacts under `.spectra/` only; maker≠checker on plan critique.
+<!-- eidolon:ramza end -->

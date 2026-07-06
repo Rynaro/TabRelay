@@ -1,0 +1,33 @@
+plan: tabrelay-meeting-redesign
+eidolon: ramza
+executor: vivi
+tier: lite
+spec: .spectra/plans/tabrelay-meeting-redesign.md
+acceptance: .spectra/plans/tabrelay-meeting-redesign.acceptance.md
+acceptance_sha256: 95b9f4f61da4cff3a25af3d0c213025382580dc80b5f9c01d19faf62b9ee0544
+state: .spectra/plans/tabrelay-meeting-redesign.state.json
+confidence: { total: 82.5, verdict: VALIDATE }
+scope_globs:
+  - "extension/*"
+  - "extension/lib/*"
+  - "extension/popup/*"
+  - "extension/options/*"
+  - "extension/icons/*"
+  - "test/*"
+  - "README.md"
+hard_constraints:
+  - permissions frozen at [activeTab, storage, scripting] + host https://meet.google.com/* (AC-235)
+  - never weaken a security/privacy boundary; no synthetic user activation attempts
+  - zero network calls; no telemetry; AMO-signable; no stable-ID leak
+track_order: [S1, S6-pf-items, S2, S3, S4, S5, S6-full]
+tracks:
+  S1: { name: present-to-meeting orchestration, timebox: 2d, acs: [AC-201, AC-202, AC-203, AC-204, AC-205, AC-206] }
+  S2: { name: live share-swap, timebox: 2d, acs: [AC-210, AC-211, AC-212, AC-213, AC-214], gated_by: [PF-2, PF-3] }
+  S3: { name: presenter continuity, timebox: 1d, acs: [AC-221, AC-222, AC-223] }
+  S4: { name: cozy cockpit popup + hud view-model, timebox: 2d, acs: [AC-231, AC-232, AC-233, AC-234, AC-235] }
+  S5: { name: retire shape memory + migration, timebox: 1d, acs: [AC-241, AC-242] }
+  S6: { name: live smoke gate (PF-1..PF-4 + flows), timebox: 1d, acs: [AC-251] }
+per_track_gate: "npm test green + npx web-ext lint --source-dir extension 0 errors + no permission drift"
+validation_asks:
+  - operator confirms product shape (spec §Approach) before S1 starts
+  - PF-2/PF-3 smoke items run and recorded before S2 implementation
